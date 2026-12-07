@@ -1,0 +1,487 @@
+{% extends 'base.html' %}
+
+{% block title %}Sector Explorer — Utility Dashboard{% endblock %}
+
+{% block content %}
+<!-- Page Header -->
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;">
+    <div>
+        <h1 style="font-size:1.6rem;font-weight:700;color:#0d3d21;letter-spacing:-0.03em;">Sector Explorer</h1>
+        <p style="color:#64748b;font-size:0.875rem;margin-top:3px;">Companies can sit in several sectors and sub-sectors — organise them and record your view on each.</p>
+    </div>
+    <div style="display:flex;gap:10px;">
+        <button type="button" id="secCreateSectorBtn" class="btn-primary"
+            style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;font-size:0.8rem;white-space:nowrap;">
+            <i data-lucide="plus" style="width:15px;height:15px;"></i> New Sector
+        </button>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="card p-5 mb-6">
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+        <div>
+            <label class="sec-label">SELECT SECTOR</label>
+            <select id="secSelect" class="form-input">
+                <option value="" selected disabled>Choose a sector…</option>
+                {% for s in sectors %}
+                <option value="{{ s.name }}" data-count="{{ s.count }}">{{ s.name }} ({{ s.count }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="sec-label">FILTER BY SUB-SECTOR</label>
+            <select id="secSubFilter" class="form-input" disabled>
+                <option value="all" selected>All companies</option>
+            </select>
+        </div>
+        <div>
+            <label class="sec-label">SEARCH WITHIN SECTOR</label>
+            <input type="text" id="secSearch" class="form-input"
+                placeholder="Name / symbol / industry / comment…" autocomplete="off" disabled>
+        </div>
+        <div id="secCountWrap" style="display:none;">
+            <span id="secCount" class="sec-count-badge"></span>
+        </div>
+    </div>
+</div>
+
+<!-- Sub-sector management -->
+<div class="card p-5 mb-6" id="secSubCard" style="display:none;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+        <h2 style="font-size:1.05rem;font-weight:800;color:#0d3d21;">
+            Sub-sectors <span id="secSubTitleSector" style="color:#64748b;font-weight:600;font-size:0.85rem;"></span>
+        </h2>
+        <div style="display:flex;gap:8px;align-items:center;">
+            <input type="text" id="secNewSubName" class="form-input" placeholder="New sub-sector name…"
+                autocomplete="off" style="width:220px;padding:8px 12px;font-size:0.85rem;">
+            <button type="button" id="secCreateSubBtn" class="btn-primary"
+                style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;font-size:0.8rem;white-space:nowrap;">
+                <i data-lucide="plus" style="width:14px;height:14px;"></i> Add Sub-sector
+            </button>
+        </div>
+    </div>
+    <div id="secSubChips" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+    <p id="secSubEmpty" style="display:none;color:#94a3b8;font-size:0.82rem;margin-top:2px;">
+        No sub-sectors yet — create one above, then add companies to it from the table below.
+    </p>
+</div>
+
+<!-- Results -->
+<div class="card p-5" id="secResultCard" style="display:none;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+        <h2 id="secResultTitle" style="font-size:1.05rem;font-weight:800;color:#0d3d21;"></h2>
+        <span style="font-size:0.74rem;color:#94a3b8;">Comments save automatically when you click away (Ctrl+Enter also saves).</span>
+    </div>
+    <div style="overflow-x:auto;">
+        <table class="w-full" id="secTable">
+            <thead>
+                <tr>
+                    <th style="width:36px;">#</th>
+                    <th>Company</th>
+                    <th>NSE / BSE</th>
+                    <th>Industry</th>
+                    <th>Sectors</th>
+                    <th>Sub-sectors</th>
+                    <th style="min-width:260px;">Comment / View</th>
+                    <th style="text-align:right;">Price (₹)</th>
+                    <th style="text-align:right;">Mkt Cap (₹ Cr)</th>
+                </tr>
+            </thead>
+            <tbody id="secTableBody"></tbody>
+        </table>
+    </div>
+    <div id="secEmpty" style="display:none;text-align:center;color:#94a3b8;font-size:0.85rem;padding:28px 20px;">
+        No companies match your filters.
+    </div>
+</div>
+
+<!-- Placeholder before a sector is picked -->
+<div class="card p-5" id="secPlaceholder"
+    style="text-align:center;color:#94a3b8;font-size:0.9rem;padding:48px 20px;border-style:dashed;">
+    <i data-lucide="layers" style="width:28px;height:28px;margin:0 auto 10px;display:block;opacity:0.5;"></i>
+    Select a sector above to view its companies.
+</div>
+
+<style>
+    /* ── Sector scoped styles ── */
+    .sec-label { display:block; font-size:0.7rem; font-weight:700; color:#64748b; letter-spacing:0.06em; margin-bottom:6px; }
+    .sec-count-badge {
+        display:inline-block; font-size:0.78rem; font-weight:700; padding:8px 16px; border-radius:99px;
+        background:var(--g50); color:var(--g800, #0d3d21); border:1px solid #cce9d4;
+    }
+    .sec-sub-chip {
+        display:inline-flex; align-items:center; gap:8px; font-size:0.8rem; font-weight:600;
+        padding:6px 8px 6px 14px; border-radius:99px; background:var(--g50); color:var(--g800, #0d3d21); border:1.5px solid #cce9d4;
+    }
+    .sec-sub-chip .cnt { font-size:0.7rem; font-weight:700; padding:1px 8px; border-radius:99px; background:#fff; color:#64748b; border:1px solid #e2e8f0; }
+    .sec-sub-del, .sec-x {
+        display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:99px;
+        border:none; background:transparent; color:#c0392b; cursor:pointer; font-size:0.85rem; line-height:1; transition:background 0.12s; padding:0;
+    }
+    .sec-sub-del:hover, .sec-x:hover { background:#fdecea; }
+    .sec-sub-del { width:20px; height:20px; font-size:0.9rem; }
+
+    #secTable { border-collapse:collapse; font-size:0.84rem; }
+    #secTable th {
+        text-align:left; padding:10px 12px; font-size:0.7rem; font-weight:700; color:#64748b; text-transform:uppercase;
+        letter-spacing:0.05em; border-bottom:2px solid #e9f0e9; white-space:nowrap; background:#fafbfa;
+    }
+    #secTable td { padding:9px 12px; border-bottom:1px solid #f0f4f0; color:#1a2e1a; vertical-align:top; }
+    #secTable tbody tr:hover { background:#fbfdfb; }
+    .sec-co-name { font-weight:600; color:#0d3d21; white-space:nowrap; }
+    .sec-sym { font-family:monospace; font-weight:600; color:var(--g700, #1f7a42); font-size:0.8rem; white-space:nowrap; }
+    .sec-muted { color:#94a3b8; font-size:0.78rem; }
+    .sec-num { text-align:right; font-family:monospace; white-space:nowrap; }
+
+    /* membership chips inside table cells */
+    .sec-cell-chips { display:flex; flex-wrap:wrap; gap:4px; align-items:center; min-width:180px; max-width:320px; }
+    .sec-mchip {
+        display:inline-flex; align-items:center; gap:4px; font-size:0.72rem; font-weight:600; padding:2px 6px 2px 9px;
+        border-radius:99px; background:#f1f5f9; color:#334155; border:1px solid #e2e8f0; white-space:nowrap;
+    }
+    .sec-mchip.current { background:var(--g50); color:var(--g800, #0d3d21); border-color:#cce9d4; }
+    .sec-mchip.solo { padding-right:9px; }
+    .sec-add-select {
+        padding:2px 6px; border:1.5px dashed #cbd5e1; border-radius:99px; font-size:0.72rem; color:#64748b; background:#fff;
+        outline:none; cursor:pointer; max-width:150px;
+    }
+    .sec-add-select:focus { border-color:var(--g600); border-style:solid; }
+
+    .sec-note {
+        width:100%; min-width:240px; min-height:38px; padding:6px 9px; border:1.5px solid #e2e8f0; border-radius:8px;
+        font-size:0.8rem; line-height:1.35; color:#1a2e1a; background:#fff; resize:vertical; outline:none; font-family:inherit;
+    }
+    .sec-note:focus { border-color:var(--g600); box-shadow:0 0 0 3px rgba(34,145,63,0.10); }
+    .sec-note.has-note { background:#fffdf5; border-color:#f1e4b0; }
+    .sec-note-meta { font-size:0.66rem; color:#94a3b8; margin-top:3px; }
+</style>
+
+<script>
+    window._secSector = '';
+    window._secCompanies = [];
+    window._secSubSectors = [];
+    window._secSectorNames = [...document.querySelectorAll('#secSelect option')]
+        .map(o => o.value).filter(Boolean);
+
+    window.secEsc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+    window.secAttr = s => secEsc(s);  // attribute-safe (same escaping)
+
+    window.secFormatNum = function (v, decimals) {
+        if (v === null || v === undefined) return '—';
+        return Number(v).toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    };
+
+    window.secApi = async function (url, options) {
+        const res = await fetch(url, options);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Request failed');
+        return data;
+    };
+    window.secJson = (method, body) => ({
+        method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+
+    window.secSortSectors = names => names.sort((a, b) =>
+        ((a === 'Others') - (b === 'Others')) || a.toLowerCase().localeCompare(b.toLowerCase()));
+
+    window.secBumpCount = function (name, delta) {
+        const opt = [...document.querySelectorAll('#secSelect option')].find(o => o.value === name);
+        if (!opt) return;
+        const n = Math.max(0, (parseInt(opt.dataset.count, 10) || 0) + delta);
+        opt.dataset.count = n;
+        opt.textContent = `${name} (${n})`;
+    };
+
+    window.secCompany = isin => window._secCompanies.find(c => c.isin === isin);
+    window.secSubName = id => (window._secSubSectors.find(s => s.id === id) || {}).name || `#${id}`;
+
+    // ── Sub-sector chips + filter ───────────────────────────────────────────
+
+    window.secRenderSubSectors = function () {
+        const subs = window._secSubSectors;
+        document.getElementById('secSubChips').innerHTML = subs.map(ss => `
+            <span class="sec-sub-chip">
+                ${secEsc(ss.name)} <span class="cnt">${ss.count}</span>
+                <button type="button" class="sec-sub-del" title="Delete sub-sector"
+                    onclick="secDeleteSubSector(${ss.id}, this)">&times;</button>
+            </span>`).join('');
+        document.getElementById('secSubEmpty').style.display = subs.length ? 'none' : 'block';
+
+        const filterEl = document.getElementById('secSubFilter');
+        const prev = filterEl.value;
+        filterEl.innerHTML = `<option value="all">All companies</option><option value="none">Not in any sub-sector</option>`
+            + subs.map(ss => `<option value="${ss.id}">${secEsc(ss.name)} (${ss.count})</option>`).join('');
+        filterEl.value = [...filterEl.options].some(o => o.value === prev) ? prev : 'all';
+    };
+
+    window.secRecountSubSectors = function () {
+        const counts = {};
+        window._secCompanies.forEach(c => (c.sub_sector_ids || []).forEach(id => { counts[id] = (counts[id] || 0) + 1; }));
+        window._secSubSectors.forEach(ss => { ss.count = counts[ss.id] || 0; });
+        secRenderSubSectors();
+    };
+
+    // ── Table cells ─────────────────────────────────────────────────────────
+
+    window.secSectorsCell = function (c) {
+        const solo = c.sectors.length === 1;
+        const chips = c.sectors.map(s => `
+            <span class="sec-mchip ${s === window._secSector ? 'current' : ''} ${solo ? 'solo' : ''}"
+                  title="${solo ? 'A company must belong to at least one sector' : ''}">${secEsc(s)}
+                ${solo ? '' : `<button type="button" class="sec-x" title="Remove from ${secAttr(s)}"
+                    onclick="secRemoveSector('${secAttr(c.isin)}', '${secAttr(s)}')">&times;</button>`}
+            </span>`).join('');
+        const options = window._secSectorNames.filter(n => !c.sectors.includes(n))
+            .map(n => `<option value="${secAttr(n)}">${secEsc(n)}</option>`).join('');
+        const add = options ? `<select class="sec-add-select" onchange="secAddSector('${secAttr(c.isin)}', this)">
+                <option value="">+ add to sector…</option>${options}</select>` : '';
+        return `<div class="sec-cell-chips">${chips}${add}</div>`;
+    };
+
+    window.secSubsCell = function (c) {
+        if (!window._secSubSectors.length) return '<span class="sec-muted">Create a sub-sector above</span>';
+        const chips = (c.sub_sector_ids || []).map(id => `
+            <span class="sec-mchip current">${secEsc(secSubName(id))}
+                <button type="button" class="sec-x" title="Remove from ${secAttr(secSubName(id))}"
+                    onclick="secRemoveSub('${secAttr(c.isin)}', ${id})">&times;</button>
+            </span>`).join('');
+        const options = window._secSubSectors.filter(ss => !(c.sub_sector_ids || []).includes(ss.id))
+            .map(ss => `<option value="${ss.id}">${secEsc(ss.name)}</option>`).join('');
+        const add = options ? `<select class="sec-add-select" onchange="secAddSub('${secAttr(c.isin)}', this)">
+                <option value="">+ add to sub-sector…</option>${options}</select>` : '';
+        return `<div class="sec-cell-chips">${chips}${add}</div>`;
+    };
+
+    window.secNoteCell = function (c) {
+        const meta = c.note && c.note_by ? `<div class="sec-note-meta">Last updated by ${secEsc(c.note_by)}${c.note_at ? ' · ' + secEsc(c.note_at) : ''}</div>` : '';
+        return `<textarea class="sec-note ${c.note ? 'has-note' : ''}" rows="2" data-isin="${secAttr(c.isin)}"
+                    placeholder="Write your view / comment…"
+                    onfocus="this.dataset.orig = this.value" onblur="secSaveNote(this)"
+                    onkeydown="if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); this.blur(); }">${secEsc(c.note || '')}</textarea>${meta}`;
+    };
+
+    window.secRenderRows = function () {
+        const q = (document.getElementById('secSearch').value || '').trim().toLowerCase();
+        const sub = document.getElementById('secSubFilter').value;
+        const rows = window._secCompanies.filter(c => {
+            const ids = c.sub_sector_ids || [];
+            if (sub === 'none' && ids.length) return false;
+            if (sub !== 'all' && sub !== 'none' && !ids.includes(Number(sub))) return false;
+            return !q
+                || c.name.toLowerCase().includes(q)
+                || (c.nse_code || '').toLowerCase().includes(q)
+                || (c.bse_code || '').toLowerCase().includes(q)
+                || (c.industry || '').toLowerCase().includes(q)
+                || (c.note || '').toLowerCase().includes(q);
+        });
+
+        document.getElementById('secTableBody').innerHTML = rows.map((c, i) => `
+            <tr data-isin="${secAttr(c.isin)}">
+                <td class="sec-muted">${i + 1}</td>
+                <td><div class="sec-co-name">${secEsc(c.name)}</div><div class="sec-muted">${secEsc(c.isin)}</div></td>
+                <td><div class="sec-sym">${secEsc(c.nse_code) || '—'}</div><div class="sec-muted">${secEsc(c.bse_code) || '—'}</div></td>
+                <td style="white-space:nowrap;">${secEsc(c.industry) || '—'}</td>
+                <td>${secSectorsCell(c)}</td>
+                <td>${secSubsCell(c)}</td>
+                <td>${secNoteCell(c)}</td>
+                <td class="sec-num">${secFormatNum(c.price, 2)}</td>
+                <td class="sec-num">${secFormatNum(c.market_cap, 0)}</td>
+            </tr>`).join('');
+
+        document.getElementById('secEmpty').style.display = rows.length ? 'none' : 'block';
+        document.getElementById('secCount').textContent = `${rows.length} of ${window._secCompanies.length} companies`;
+    };
+
+    // ── Loading ─────────────────────────────────────────────────────────────
+
+    window.secLoadSector = async function (sector) {
+        document.getElementById('secSearch').value = '';
+        try {
+            const data = await secApi(`/sector/api/companies?sector=${encodeURIComponent(sector)}`);
+            window._secSector = data.sector;
+            window._secCompanies = data.companies || [];
+            window._secSubSectors = data.sub_sectors || [];
+            document.getElementById('secResultTitle').textContent = data.sector;
+            document.getElementById('secSubTitleSector').textContent = `· ${data.sector}`;
+            document.getElementById('secPlaceholder').style.display = 'none';
+            document.getElementById('secSubCard').style.display = 'block';
+            document.getElementById('secResultCard').style.display = 'block';
+            document.getElementById('secCountWrap').style.display = 'block';
+            document.getElementById('secSearch').disabled = false;
+            document.getElementById('secSubFilter').disabled = false;
+            document.getElementById('secSubFilter').value = 'all';
+            secRenderSubSectors();
+            secRenderRows();
+            if (window.lucide) lucide.createIcons();
+        } catch (e) {
+            showToast(e.message || 'Failed to load companies', 'error');
+        }
+    };
+
+    // ── Sector actions ──────────────────────────────────────────────────────
+
+    window.secCreateSector = async function () {
+        const name = (prompt('New sector name:') || '').trim();
+        if (!name) return;
+        try {
+            const data = await secApi('/sector/api/sectors', secJson('POST', { name }));
+            const created = data.sector.name;
+            window._secSectorNames.push(created);
+            secSortSectors(window._secSectorNames);
+            const sel = document.getElementById('secSelect');
+            const opt = document.createElement('option');
+            opt.value = created; opt.dataset.count = 0; opt.textContent = `${created} (0)`;
+            const after = window._secSectorNames[window._secSectorNames.indexOf(created) + 1];
+            sel.insertBefore(opt, after ? [...sel.options].find(o => o.value === after) : null);
+            if (window._secSector) secRenderRows();
+            showToast(`Sector "${created}" created — add companies to it from the table`);
+        } catch (e) {
+            showToast(e.message || 'Failed to create sector', 'error');
+        }
+    };
+
+    window.secAddSector = async function (isin, selectEl) {
+        const c = secCompany(isin), sector = selectEl.value;
+        if (!c || !sector) return;
+        selectEl.disabled = true;
+        try {
+            await secApi('/sector/api/company-sectors', secJson('PUT', { isin, sector, action: 'add' }));
+            c.sectors.push(sector);
+            c.sectors.sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+            secBumpCount(sector, 1);
+            secRenderRows();
+            showToast(`"${c.name}" added to "${sector}"`);
+        } catch (e) {
+            selectEl.disabled = false; selectEl.value = '';
+            showToast(e.message || 'Failed to add to sector', 'error');
+        }
+    };
+
+    window.secRemoveSector = async function (isin, sector) {
+        const c = secCompany(isin);
+        if (!c) return;
+        const leavingView = sector === window._secSector;
+        const subNote = leavingView && (c.sub_sector_ids || []).length ? ' and from its sub-sectors here' : '';
+        if (!confirm(`Remove "${c.name}" from "${sector}"?` + (leavingView ? `\nIt will disappear from this view${subNote}.` : ''))) return;
+        try {
+            await secApi('/sector/api/company-sectors', secJson('PUT', { isin, sector, action: 'remove' }));
+            if (leavingView) {
+                window._secCompanies = window._secCompanies.filter(x => x.isin !== isin);
+                secRecountSubSectors();
+            } else {
+                c.sectors = c.sectors.filter(s => s !== sector);
+            }
+            secBumpCount(sector, -1);
+            secRenderRows();
+            showToast(`"${c.name}" removed from "${sector}"`);
+        } catch (e) {
+            showToast(e.message || 'Failed to remove from sector', 'error');
+        }
+    };
+
+    // ── Sub-sector actions ──────────────────────────────────────────────────
+
+    window.secCreateSubSector = async function () {
+        const input = document.getElementById('secNewSubName');
+        const name = (input.value || '').trim();
+        if (!window._secSector) return showToast('Select a sector first', 'error');
+        if (!name) return showToast('Enter a sub-sector name', 'error');
+        try {
+            const data = await secApi('/sector/api/sub-sectors', secJson('POST', { sector: window._secSector, name }));
+            window._secSubSectors.push(data.sub_sector);
+            window._secSubSectors.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+            input.value = '';
+            secRenderSubSectors();
+            secRenderRows();
+            showToast(`Sub-sector "${data.sub_sector.name}" created`);
+        } catch (e) {
+            showToast(e.message || 'Failed to create sub-sector', 'error');
+        }
+    };
+
+    window.secDeleteSubSector = async function (id, btn) {
+        const ss = window._secSubSectors.find(s => s.id === id);
+        if (!ss) return;
+        const note = ss.count ? ` Its ${ss.count} compan${ss.count === 1 ? 'y' : 'ies'} will be removed from it.` : '';
+        if (!confirm(`Delete sub-sector "${ss.name}"?${note}`)) return;
+        btn.disabled = true;
+        try {
+            await secApi(`/sector/api/sub-sectors/${id}`, { method: 'DELETE' });
+            window._secSubSectors = window._secSubSectors.filter(s => s.id !== id);
+            window._secCompanies.forEach(c => { c.sub_sector_ids = (c.sub_sector_ids || []).filter(x => x !== id); });
+            secRenderSubSectors();
+            secRenderRows();
+            showToast(`Sub-sector "${ss.name}" deleted`);
+        } catch (e) {
+            btn.disabled = false;
+            showToast(e.message || 'Failed to delete sub-sector', 'error');
+        }
+    };
+
+    window.secAddSub = async function (isin, selectEl) {
+        const c = secCompany(isin), id = Number(selectEl.value);
+        if (!c || !id) return;
+        selectEl.disabled = true;
+        try {
+            await secApi('/sector/api/assignment', secJson('PUT', { sector: window._secSector, isin, sub_sector_id: id, action: 'add' }));
+            c.sub_sector_ids = [...(c.sub_sector_ids || []), id];
+            secRecountSubSectors();
+            secRenderRows();
+        } catch (e) {
+            selectEl.disabled = false; selectEl.value = '';
+            showToast(e.message || 'Failed to add to sub-sector', 'error');
+        }
+    };
+
+    window.secRemoveSub = async function (isin, id) {
+        const c = secCompany(isin);
+        if (!c) return;
+        try {
+            await secApi('/sector/api/assignment', secJson('PUT', { sector: window._secSector, isin, sub_sector_id: id, action: 'remove' }));
+            c.sub_sector_ids = (c.sub_sector_ids || []).filter(x => x !== id);
+            secRecountSubSectors();
+            secRenderRows();
+        } catch (e) {
+            showToast(e.message || 'Failed to remove from sub-sector', 'error');
+        }
+    };
+
+    // ── Notes ───────────────────────────────────────────────────────────────
+
+    window.secSaveNote = async function (ta) {
+        const c = secCompany(ta.dataset.isin);
+        if (!c) return;
+        const note = ta.value.trim();
+        if (note === (ta.dataset.orig ?? c.note ?? '').trim()) return;  // unchanged
+        try {
+            const data = await secApi('/sector/api/company-note', secJson('PUT', { isin: c.isin, note }));
+            c.note = data.note; c.note_by = data.note_by; c.note_at = data.note_at;
+            ta.value = c.note;
+            ta.classList.toggle('has-note', !!c.note);
+            const meta = ta.parentElement.querySelector('.sec-note-meta');
+            const metaHtml = c.note && c.note_by ? `Last updated by ${secEsc(c.note_by)}${c.note_at ? ' · ' + secEsc(c.note_at) : ''}` : '';
+            if (meta) { meta.innerHTML = metaHtml; meta.style.display = metaHtml ? '' : 'none'; }
+            else if (metaHtml) { const d = document.createElement('div'); d.className = 'sec-note-meta'; d.innerHTML = metaHtml; ta.parentElement.appendChild(d); }
+            showToast(c.note ? 'Comment saved' : 'Comment cleared');
+        } catch (e) {
+            showToast(e.message || 'Failed to save comment', 'error');
+        }
+    };
+
+    // ── Wiring ──────────────────────────────────────────────────────────────
+
+    document.getElementById('secSelect').addEventListener('change', function () { if (this.value) secLoadSector(this.value); });
+    document.getElementById('secSearch').addEventListener('input', secRenderRows);
+    document.getElementById('secSubFilter').addEventListener('change', secRenderRows);
+    document.getElementById('secCreateSubBtn').addEventListener('click', secCreateSubSector);
+    document.getElementById('secCreateSectorBtn').addEventListener('click', secCreateSector);
+    document.getElementById('secNewSubName').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); secCreateSubSector(); }
+    });
+
+    if (window.lucide) lucide.createIcons();
+</script>
+{% endblock %}

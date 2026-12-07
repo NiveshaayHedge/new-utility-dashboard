@@ -1,0 +1,841 @@
+{% extends "base.html" %}
+{% block title %}Utility Dashboard{% endblock %}
+
+{% block content %}
+
+<!-- Page Header -->
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;">
+    <div>
+        <h1 style="font-size:1.6rem;font-weight:700;color:#0d3d21;letter-spacing:-0.03em;">Shareholding Dashboard</h1>
+        <p style="color:#64748b;font-size:0.875rem;margin-top:3px;">Compare shareholding data between two periods.</p>
+    </div>
+    <button onclick="openUploadDrawer()" class="btn-primary" style="display:inline-flex;align-items:center;gap:7px;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Upload File
+    </button>
+</div>
+
+<!-- Filters Card -->
+<div class="card p-5 mb-6">
+    <div class="grid grid-cols-1 md:grid-cols-5 gap-4 items-end">
+        <div>
+            <label style="display:block;font-size:0.75rem;font-weight:600;color:#64748b;margin-bottom:5px;letter-spacing:0.04em;">COMPANY</label>
+            <select id="companyFilter" class="form-input">
+                <option value="" disabled selected hidden>— Select —</option>
+{% for company in companies %}
+                <option value="{{ company.id }}">{{ company.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label style="display:block;font-size:0.75rem;font-weight:600;color:#64748b;margin-bottom:5px;letter-spacing:0.04em;">FROM</label>
+            <select id="fromUpload" class="form-input">
+                <option value="" disabled selected hidden>Choose a company first</option>
+            </select>
+        </div>
+        <div>
+            <label style="display:block;font-size:0.75rem;font-weight:600;color:#64748b;margin-bottom:5px;letter-spacing:0.04em;">TO</label>
+            <select id="toUpload" class="form-input">
+                <option value="" disabled selected hidden>Choose a company first</option>
+            </select>
+        </div>
+        <div>
+            <label style="display:block;font-size:0.75rem;font-weight:600;color:#64748b;margin-bottom:5px;letter-spacing:0.04em;">SHOW TOP</label>
+            <select id="topNFilter" class="form-input" data-no-search="true">
+                <option value="30" selected>Top 30</option>
+                <option value="50">Top 50</option>
+                <option value="100">Top 100</option>
+                <option value="500">All</option>
+            </select>
+        </div>
+        <div>
+            <button id="generateBtn" class="btn-primary" style="width:100%;padding:10px;" disabled>Generate Report</button>
+        </div>
+    </div>
+</div>
+
+<!-- Summary Stats -->
+<div id="summaryCards" class="hidden" style="display:none;">
+    <div class="grid grid-cols-3 md:grid-cols-6 gap-3 mb-5">
+        <div class="card stat-card dkgreen p-4 text-center">
+            <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">TOTAL</p>
+            <p id="totalCount" style="font-size:1.6rem;font-weight:700;color:#0d3d21;">0</p>
+        </div>
+        <div class="card stat-card green p-4 text-center">
+            <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">INCREASED</p>
+            <p id="increasedCount" style="font-size:1.6rem;font-weight:700;color:#16a34a;">0</p>
+        </div>
+        <div class="card stat-card red p-4 text-center">
+            <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">DECREASED</p>
+            <p id="decreasedCount" style="font-size:1.6rem;font-weight:700;color:#dc2626;">0</p>
+        </div>
+        <div class="card stat-card dkgreen p-4 text-center">
+            <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">NEW</p>
+            <p id="newCount" style="font-size:1.6rem;font-weight:700;color:#145a30;">0</p>
+        </div>
+        <div class="card stat-card gray p-4 text-center">
+            <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">EXITS</p>
+            <p id="exitCount" style="font-size:1.6rem;font-weight:700;color:#64748b;">0</p>
+        </div>
+        <div class="card stat-card gray p-4 text-center">
+            <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">UNCHANGED</p>
+            <p id="unchangedCount" style="font-size:1.6rem;font-weight:700;color:#94a3b8;">0</p>
+        </div>
+    </div>
+
+    <!-- Gainer / Loser highlights -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
+        <div class="card p-4" style="border-left:4px solid #22c55e;">
+            <div style="display:flex;align-items:center;gap:10px;">
+                <div style="width:36px;height:36px;background:#dcfce7;border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.5"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+                </div>
+                <div>
+                    <p style="font-size:0.72rem;font-weight:600;color:#16a34a;letter-spacing:0.04em;">BIGGEST GAINER</p>
+                    <p id="biggestGainer" style="font-size:0.9rem;font-weight:700;color:#14532d;">—</p>
+                </div>
+            </div>
+        </div>
+        <div class="card p-4" style="border-left:4px solid #ef4444;">
+            <div style="display:flex;align-items:center;gap:10px;">
+                <div style="width:36px;height:36px;background:#fee2e2;border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2.5"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>
+                </div>
+                <div>
+                    <p style="font-size:0.72rem;font-weight:600;color:#dc2626;letter-spacing:0.04em;">BIGGEST LOSER</p>
+                    <p id="biggestLoser" style="font-size:0.9rem;font-weight:700;color:#7f1d1d;">—</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Results Section with Tabs -->
+<div id="resultsSection" class="hidden mb-6" style="display:none;">
+    <!-- Header bar -->
+    <div class="card mb-4" style="padding:16px 22px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+        <h2 style="font-size:1rem;font-weight:700;color:#0d3d21;" id="reportTitle">Comparison Results</h2>
+        <div style="display:flex;align-items:center;gap:8px;">
+            <div style="position:relative;">
+                <svg style="position:absolute;left:10px;top:50%;transform:translateY(-50%);" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="text" id="searchInput" class="form-input" style="padding-left:32px;width:200px;" placeholder="Search shareholder...">
+            </div>
+            <!-- Export dropdown -->
+            <div style="position:relative;" id="exportDropdownWrap">
+                <button onclick="toggleExportMenu()" class="btn-ghost" style="padding:8px 16px;font-size:0.8rem;display:inline-flex;align-items:center;gap:5px;">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    Export CSV
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-left:2px;"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <div id="exportMenu" style="display:none;position:absolute;right:0;top:calc(100% + 4px);background:#fff;border:1.5px solid #e2e8f0;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,0.1);z-index:50;min-width:200px;padding:4px;">
+                    <div onclick="exportCSV('current')" style="padding:9px 14px;font-size:0.82rem;color:#334155;border-radius:7px;cursor:pointer;transition:background 0.1s;" onmouseover="this.style.background='#f0fdf4'" onmouseout="this.style.background=''">
+                        <span style="font-weight:600;">Current tab view</span>
+                        <span id="exportCurrentCount" style="font-size:0.72rem;color:#94a3b8;margin-left:4px;"></span>
+                    </div>
+                    <div onclick="exportCSV('all')" style="padding:9px 14px;font-size:0.82rem;color:#334155;border-radius:7px;cursor:pointer;transition:background 0.1s;" onmouseover="this.style.background='#f0fdf4'" onmouseout="this.style.background=''">
+                        <span style="font-weight:600;">All shareholders</span>
+                        <span id="exportAllCount" style="font-size:0.72rem;color:#94a3b8;margin-left:4px;"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabs -->
+    <div style="display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap;">
+        <button class="tab-btn active" data-tab="ALL" onclick="switchTab('ALL')">
+            All <span class="tab-count" id="tabCountAll">0</span>
+        </button>
+        <button class="tab-btn" data-tab="INCREASED" onclick="switchTab('INCREASED')">
+            <span class="tab-label tab-label-increased">Increased</span> <span class="tab-count" id="tabCountIncreased">0</span>
+        </button>
+        <button class="tab-btn" data-tab="DECREASED" onclick="switchTab('DECREASED')">
+            <span class="tab-label tab-label-decreased">Decreased</span> <span class="tab-count" id="tabCountDecreased">0</span>
+        </button>
+        <button class="tab-btn" data-tab="NEW" onclick="switchTab('NEW')">
+            <span class="tab-label tab-label-new">New</span> <span class="tab-count" id="tabCountNew">0</span>
+        </button>
+        <button class="tab-btn" data-tab="EXIT" onclick="switchTab('EXIT')">
+            <span class="tab-label tab-label-exit">Exit</span> <span class="tab-count" id="tabCountExit">0</span>
+        </button>
+    </div>
+
+    <!-- Table -->
+    <div class="card" style="overflow:hidden;">
+        <div style="overflow-x:auto;">
+            <table class="data-table" style="width:100%;border-collapse:collapse;">
+                <thead>
+                    <tr>
+                        <th style="cursor:pointer;text-align:left;" data-sort="rank">#</th>
+                        <th style="cursor:pointer;text-align:left;" data-sort="name">Shareholder Name</th>
+                        <th style="cursor:pointer;text-align:right;" data-sort="shares_1" id="th_period1">Period 1</th>
+                        <th style="cursor:pointer;text-align:right;" data-sort="shares_2" id="th_period2">Period 2</th>
+                        <th style="cursor:pointer;text-align:right;" data-sort="abs_change">Abs. Change</th>
+                        <th style="cursor:pointer;text-align:right;" data-sort="pct_change">% Change</th>
+                        <th style="text-align:center;">Status</th>
+                    </tr>
+                </thead>
+                <tbody id="resultsBody"></tbody>
+            </table>
+        </div>
+        <!-- Empty state for tabs with no data -->
+        <div id="emptyTabState" style="display:none;padding:40px 20px;text-align:center;color:#94a3b8;font-size:0.875rem;">
+            No shareholders in this category.
+        </div>
+    </div>
+</div>
+
+<!-- Charts -->
+<div id="chartsSection" class="hidden" style="display:none;">
+    <div class="card p-4">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
+            <h3 style="font-size:0.85rem;font-weight:700;color:#374151;white-space:nowrap;">Shareholder Trend</h3>
+            <div style="position:relative;flex:1;max-width:320px;" id="trendSearchWrap">
+                <input type="text" id="trendSearch" class="form-input" autocomplete="off" placeholder="Type to search shareholder...">
+                <div id="trendAutocomplete" style="display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;background:#fff;border:1.5px solid #d1ddd1;border-radius:10px;box-shadow:0 8px 30px rgba(13,61,33,0.12);z-index:500;max-height:220px;overflow-y:auto;padding:4px;"></div>
+            </div>
+            <button id="trendBtn" class="btn-primary" style="padding:8px 18px;">Show Trend</button>
+        </div>
+        <canvas id="trendChart" height="120"></canvas>
+    </div>
+</div>
+
+<!-- ===================== MODALS ===================== -->
+<div id="uploadModalWrap" onclick="if(event.target===this) closeUploadDrawer()" style="display:none;position:fixed;inset:0;z-index:400;background:rgba(255,255,255,0.2);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:20px;">
+    <!-- Modal Panel -->
+    <div id="uploadDrawer" style="width:480px;max-width:100%;max-height:100%;background:#fff;border-radius:18px;display:flex;flex-direction:column;transition:transform 0.22s cubic-bezier(0.4,0,0.2,1),opacity 0.22s ease;transform:scale(0.95);opacity:0;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,0.08);">
+        <!-- Modal header -->
+        <div style="padding:20px 24px 16px;border-bottom:1px solid #f1f5f9;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
+            <div>
+                <h2 style="font-size:1rem;font-weight:700;color:#0d3d21;">Upload Shareholding Data</h2>
+                <p style="font-size:0.78rem;color:#94a3b8;margin-top:2px;">PDF · Excel · CSV</p>
+            </div>
+            <button onclick="closeUploadDrawer()" style="width:32px;height:32px;border:none;background:#f1f5f9;border-radius:8px;cursor:pointer;font-size:1.1rem;color:#64748b;" onmouseover="this.style.background='#e2e8f0'" onmouseout="this.style.background='#f1f5f9'">&times;</button>
+        </div>
+
+    <!-- Drawer body -->
+    <div style="flex:1;overflow-y:auto;padding:20px 24px 24px;">
+        <form id="uploadForm">
+            <!-- Company -->
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:0.75rem;font-weight:600;color:#374151;margin-bottom:5px;letter-spacing:0.04em;">COMPANY</label>
+                <select id="companySelect" class="form-input">
+                    <option value="" disabled selected hidden>— Select company —</option>
+                    <option value="__new__" style="font-weight:700;color:#16a34a;">＋ Add new company</option>
+                    {% for company in companies %}
+                    <option value="{{ company.name }}">{{ company.name }}</option>
+                    {% endfor %}
+                </select>
+                <input type="text" id="newCompany" class="form-input" style="margin-top:8px;display:none;" placeholder="Enter new company name...">
+            </div>
+
+            <!-- Date -->
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:0.75rem;font-weight:600;color:#374151;margin-bottom:5px;letter-spacing:0.04em;">DATE</label>
+                <input type="date" id="dateInput" class="form-input" required>
+            </div>
+
+            <!-- Drop Zone -->
+            <div id="dropZone" class="drop-zone" style="text-align:center;padding:32px 16px;cursor:pointer;margin-bottom:14px;">
+                <div style="width:44px;height:44px;background:linear-gradient(135deg,#f0fdf4,#dcfce7);border-radius:10px;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1f7a42" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                </div>
+                <p style="font-size:0.875rem;color:#475569;font-weight:500;">Drag & drop your file here</p>
+                <p style="font-size:0.78rem;color:#94a3b8;margin-top:3px;">or <span style="color:#1f7a42;font-weight:600;">browse to upload</span></p>
+                <p style="font-size:0.72rem;color:#cbd5e1;margin-top:6px;">PDF · XLSX · XLS · CSV &nbsp;|&nbsp; max 50 MB</p>
+                <input type="file" id="fileInput" style="display:none;" accept=".pdf,.xlsx,.xls,.csv">
+            </div>
+
+            <!-- File name -->
+            <div id="fileName" style="display:none;align-items:center;gap:8px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:9px;padding:9px 13px;margin-bottom:14px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                <span id="fileNameText" style="font-size:0.82rem;color:#15803d;font-weight:500;word-break:break-all;"></span>
+            </div>
+
+            <!-- Progress -->
+            <div id="progressBar" style="display:none;margin-bottom:16px;">
+                <div style="display:flex;justify-content:space-between;margin-bottom:5px;">
+                    <span id="progressText" style="font-size:0.78rem;color:#475569;font-weight:500;">Uploading...</span>
+                    <span id="progressPct" style="font-size:0.78rem;color:#1f7a42;font-weight:600;">0%</span>
+                </div>
+                <div style="width:100%;background:#e2e8f0;border-radius:99px;height:5px;overflow:hidden;">
+                    <div id="progressFill" style="width:0%;height:100%;background:linear-gradient(90deg,#1f7a42,#4ade80);border-radius:99px;transition:width 0.4s ease;"></div>
+                </div>
+            </div>
+
+            <!-- Percentage Only -->
+            <div style="margin-bottom:16px;">
+                <label style="display:flex;align-items:center;cursor:pointer;user-select:none;">
+                    <input type="checkbox" id="pctOnlyCheck" style="margin-right:8px;width:16px;height:16px;accent-color:#1f7a42;cursor:pointer;">
+                    <span style="font-size:0.75rem;font-weight:600;color:#374151;letter-spacing:0.04em;">ONLY PERCENTAGE HELD PROVIDED</span>
+                </label>
+            </div>
+            
+            <div id="outstandingSharesDiv" style="display:none;margin-bottom:16px;">
+                <label style="display:block;font-size:0.75rem;font-weight:600;color:#374151;margin-bottom:5px;letter-spacing:0.04em;">CURRENT OUTSTANDING SHARES</label>
+                <input type="number" id="outstandingShares" class="form-input" placeholder="e.g. 15000000" min="1">
+            </div>
+
+            <div id="formFooter" style="margin-top:10px;">
+                <button type="submit" id="uploadBtn" class="btn-primary" style="width:100%;padding:11px;font-size:0.9rem;">
+                    Upload &amp; Process
+                </button>
+            </div>
+        </form>
+
+        <!-- Preview (low-confidence only) -->
+        <div id="previewSection" style="display:none;flex-direction:column;height:100%;overflow:hidden;">
+            <div style="flex:1;overflow-y:auto;padding-bottom:10px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+                    <span style="font-size:0.85rem;font-weight:700;color:#0d3d21;">Preview</span>
+                    <div style="display:flex;gap:6px;">
+                        <span id="confidenceBadge" style="font-size:0.72rem;padding:3px 10px;border-radius:99px;font-weight:600;"></span>
+                        <span id="rowCountBadge" style="font-size:0.72rem;padding:3px 10px;border-radius:99px;background:#f1f5f9;color:#475569;font-weight:600;"></span>
+                    </div>
+                </div>
+                <div id="previewWarning" style="display:none;margin-bottom:10px;padding:10px 12px;border-radius:8px;background:#fef3c7;color:#92400e;font-size:0.78rem;font-weight:500;line-height:1.45;"></div>
+                <div id="previewOutstandingDiv" style="display:none;margin-bottom:10px;">
+                    <label style="display:block;font-size:0.75rem;font-weight:600;color:#374151;margin-bottom:5px;letter-spacing:0.04em;">TOTAL OUTSTANDING SHARES</label>
+                    <div style="display:flex;gap:8px;">
+                        <input type="number" id="previewOutstanding" class="form-input" placeholder="e.g. 15000000" min="1" style="flex:1;">
+                        <button type="button" id="applyOutstandingBtn" class="btn-primary" style="padding:0 14px;font-size:0.8rem;white-space:nowrap;">Compute shares</button>
+                    </div>
+                </div>
+                <div style="overflow:auto;border-radius:10px;border:1px solid #e2e8f0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,0.05);max-height:320px;">
+                    <table class="data-table" style="width:100%;border-collapse:collapse;font-size:0.78rem;white-space:nowrap;">
+                        <thead style="position:sticky;top:0;background:#f1f5f9;z-index:10;"><tr><th style="text-align:left;">#</th><th style="text-align:left;">Name</th><th style="text-align:right;">Shares</th><th style="text-align:right;">%</th></tr></thead>
+                        <tbody id="previewBody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <!-- Preview Sticky Footer -->
+            <div style="padding:16px 0 0;border-top:1px solid #f1f5f9;margin-top:auto;">
+                <button id="confirmBtn" class="btn-success" style="width:100%;padding:11px;font-weight:700;">Confirm &amp; Save</button>
+            </div>
+        </div>
+
+        </div><!-- end body -->
+    </div><!-- end uploadDrawer -->
+</div><!-- end uploadModalWrap -->
+
+<!-- Page Specific Script (Executed by HTMX) -->
+<script>
+// ========== UPLOAD DRAWER ==========
+var currentUploadId = null, parsedData = [], rawData = [], rawColumns = [];
+
+function openUploadDrawer() {
+    const wrap  = document.getElementById('uploadModalWrap');
+    const modal = document.getElementById('uploadDrawer');
+    wrap.style.display = 'flex';
+    initCustomSelects();
+    requestAnimationFrame(() => {
+        modal.style.transform = 'scale(1)';
+        modal.style.opacity   = '1';
+    });
+    document.body.style.overflow = 'hidden';
+}
+function closeUploadDrawer() {
+    const wrap  = document.getElementById('uploadModalWrap');
+    const modal = document.getElementById('uploadDrawer');
+    modal.style.transform = 'scale(0.95)';
+    modal.style.opacity   = '0';
+    setTimeout(() => {
+        wrap.style.display = 'none';
+        resetUploadForm(); // Ensure state is cleared on any close
+    }, 220);
+    document.body.style.overflow = '';
+}
+
+document.getElementById('companySelect').addEventListener('change', function() {
+    const ni = document.getElementById('newCompany');
+    ni.style.display = this.value === '__new__' ? 'block' : 'none';
+});
+
+const pctOnlyCheck = document.getElementById('pctOnlyCheck');
+const outstandingSharesDiv = document.getElementById('outstandingSharesDiv');
+if (pctOnlyCheck) {
+    pctOnlyCheck.addEventListener('change', function() {
+        outstandingSharesDiv.style.display = this.checked ? 'block' : 'none';
+    });
+}
+
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+    e.preventDefault(); dropZone.classList.remove('dragover');
+    if (e.dataTransfer.files.length) { fileInput.files = e.dataTransfer.files; showFileName(e.dataTransfer.files[0].name); }
+});
+fileInput.addEventListener('change', () => { if (fileInput.files.length) showFileName(fileInput.files[0].name); });
+
+function showFileName(name) {
+    const el = document.getElementById('fileName');
+    document.getElementById('fileNameText').textContent = name;
+    el.style.display = 'flex';
+}
+
+function setProgress(pct, text) {
+    document.getElementById('progressFill').style.width = pct + '%';
+    document.getElementById('progressPct').textContent = Math.round(pct) + '%';
+    document.getElementById('progressText').textContent = text;
+}
+
+document.getElementById('uploadForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = document.getElementById('uploadBtn');
+    const company = document.getElementById('companySelect').value === '__new__'
+        ? document.getElementById('newCompany').value.trim()
+        : document.getElementById('companySelect').value;
+    const date = document.getElementById('dateInput').value;
+    const pctOnly = document.getElementById('pctOnlyCheck');
+    const outShares = document.getElementById('outstandingShares');
+
+    if (!company) return showToast('Select or enter a company name', 'error');
+    if (!date) return showToast('Select a date', 'error');
+    if (!fileInput.files.length) return showToast('Select a file to upload', 'error');
+    if (pctOnly && pctOnly.checked && !outShares.value) return showToast('Enter current outstanding shares', 'error');
+
+    btn.disabled = true;
+    btn.innerHTML = '<span class="loader"></span> Uploading...';
+    document.getElementById('progressBar').style.display = 'block';
+    setProgress(20, 'Uploading file...');
+
+    try {
+        const formData = new FormData();
+        formData.append('file', fileInput.files[0]);
+        formData.append('company_name', company);
+        formData.append('date', date);
+
+        const uploadRes = await fetch('/api/upload', { method: 'POST', body: formData });
+        const uploadData = await uploadRes.json();
+        if (!uploadRes.ok) throw new Error(uploadData.error);
+
+        currentUploadId = uploadData.upload_id;
+        refreshCompanyDropdown(); // Refresh dropdowns as soon as company record is created
+        setProgress(50, 'Parsing file... (may take 10–30s for large PDFs)');
+        btn.innerHTML = '<span class="loader"></span> Parsing...';
+
+        let pct = 50;
+        const parseTimer = setInterval(() => { pct = Math.min(pct + 1.5, 85); setProgress(pct, 'Processing file...'); }, 800);
+
+        const parseRes = await fetch(`/api/parse/${currentUploadId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ outstanding_shares: (pctOnly && pctOnly.checked) ? outShares.value : null })
+        });
+        clearInterval(parseTimer);
+        const parseData = await parseRes.json();
+        if (!parseRes.ok) throw new Error(parseData.error);
+
+        parsedData = parseData.results;
+
+        // Auto-save only when the parse is confident AND the rows carry share
+        // counts. A percentage-only file, or a misread shares column, goes to
+        // the preview instead so outstanding shares can be entered first.
+        if (parseData.confidence >= 70 && parseData.row_count > 0 && parseData.has_shares) {
+            setProgress(92, 'Saving to database...');
+            btn.innerHTML = '<span class="loader"></span> Saving...';
+            const confirmRes = await fetch(`/api/confirm/${currentUploadId}`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ data: parsedData })
+            });
+            const confirmData = await confirmRes.json();
+            if (!confirmRes.ok) throw new Error(confirmData.error);
+            setProgress(100, `Saved ${confirmData.count} rows!`);
+            showToast(`✓ Saved ${confirmData.count} shareholders for ${company}`);
+            // Refresh company dropdown
+            refreshCompanyDropdown();
+            setTimeout(() => { closeUploadDrawer(); resetUploadForm(); }, 1800);
+        } else {
+            setProgress(100, `Processed ${parseData.row_count} rows — review below`);
+            showPreviewInDrawer(parseData);
+        }
+    } catch (err) {
+        showToast(err.message, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Upload & Process';
+    }
+});
+
+function showPreviewInDrawer(data) {
+    document.getElementById('uploadForm').style.display = 'none';
+    document.getElementById('previewSection').style.display = 'flex';
+    const confidence = data.confidence;
+    const badge = document.getElementById('confidenceBadge');
+    badge.textContent = `${Math.round(confidence)}% confidence`;
+    if (confidence >= 70) { badge.style.background = '#dcfce7'; badge.style.color = '#15803d'; }
+    else if (confidence >= 40) { badge.style.background = '#fef9c3'; badge.style.color = '#a16207'; }
+    else { badge.style.background = '#fee2e2'; badge.style.color = '#b91c1c'; }
+    document.getElementById('rowCountBadge').textContent = `${data.row_count} rows`;
+    const body = document.getElementById('previewBody');
+    body.innerHTML = '';
+    data.results.slice(0, 50).forEach((row, i) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td style="color:#94a3b8;">${i+1}</td><td style="font-weight:500;">${row.name}</td><td style="text-align:right;">${formatNumber(row.shares)}</td><td style="text-align:right;color:#64748b;">${row.percentage||'—'}</td>`;
+        body.appendChild(tr);
+    });
+    const warn = document.getElementById('previewWarning');
+    warn.textContent = data.warning || '';
+    warn.style.display = data.warning ? 'block' : 'none';
+    document.getElementById('previewOutstandingDiv').style.display = data.needs_outstanding_shares ? 'block' : 'none';
+    const confirmBtn = document.getElementById('confirmBtn');
+    confirmBtn.disabled = !data.has_shares;
+    confirmBtn.title = data.has_shares ? '' : 'Share counts are required before saving';
+}
+
+async function refreshCompanyDropdown() {
+    try {
+        const companies = await fetchJSON('/api/companies');
+        const configs = [
+            { id: 'companyFilter', valKey: 'id' },
+            { id: 'companySelect', valKey: 'name' }
+        ];
+        
+        configs.forEach(conf => {
+            const sel = document.getElementById(conf.id);
+            const currentVal = sel.value;
+            let html = conf.id === 'companyFilter' ? '<option value="" disabled selected hidden>— Select —</option>' : '<option value="" disabled selected hidden>— Select company —</option>';
+            if (conf.id === 'companySelect') html += '<option value="__new__" style="font-weight:700;color:#16a34a;">＋ Add new company</option>';
+            
+            companies.forEach(c => {
+                html += `<option value="${c[conf.valKey]}">${c.name}</option>`;
+            });
+            
+            sel.innerHTML = html;
+            sel.value = currentVal;
+            if (sel._customRebuild) sel._customRebuild();
+        });
+    } catch (e) { console.error('Failed to refresh companies:', e); }
+}
+
+function resetUploadForm() {
+    const form = document.getElementById('uploadForm');
+    form.reset();
+    
+    // Reset internal state variables
+    currentUploadId = null;
+    parsedData = [];
+    rawData = [];
+    rawColumns = [];
+    
+    // Reset custom selects UI
+    form.querySelectorAll('select').forEach(sel => {
+        if (sel._customRebuild) sel._customRebuild();
+    });
+
+    document.getElementById('fileName').style.display = 'none';
+    document.getElementById('progressBar').style.display = 'none';
+    document.getElementById('previewSection').style.display = 'none';
+    document.getElementById('previewWarning').style.display = 'none';
+    document.getElementById('previewOutstandingDiv').style.display = 'none';
+    document.getElementById('previewOutstanding').value = '';
+    const confirmBtn = document.getElementById('confirmBtn');
+    confirmBtn.disabled = false; confirmBtn.title = ''; confirmBtn.textContent = 'Confirm & Save';
+    document.getElementById('newCompany').style.display = 'none';
+    document.getElementById('uploadForm').style.display = 'block';
+    setProgress(0, '');
+}
+
+document.getElementById('applyOutstandingBtn').addEventListener('click', async () => {
+    const total = document.getElementById('previewOutstanding').value;
+    if (!total || Number(total) <= 0) return showToast('Enter the total outstanding shares', 'error');
+    const btn = document.getElementById('applyOutstandingBtn');
+    btn.disabled = true;
+    try {
+        const data = await fetchJSON(`/api/parse/${currentUploadId}`, {
+            method: 'POST', body: JSON.stringify({ outstanding_shares: total })
+        });
+        parsedData = data.results;
+        showPreviewInDrawer(data);
+        if (data.has_shares) showToast(`Computed share counts for ${data.rows_with_shares} rows — review and save`);
+    } catch (e) { /* fetchJSON already showed the error */ }
+    finally { btn.disabled = false; }
+});
+
+document.getElementById('confirmBtn').addEventListener('click', async () => {
+    if (!parsedData.length) return showToast('No data to save', 'error');
+    const btn = document.getElementById('confirmBtn');
+    btn.disabled = true; btn.innerHTML = '<span class="loader"></span> Saving...';
+    try {
+        const res = await fetchJSON(`/api/confirm/${currentUploadId}`, {
+            method: 'POST', body: JSON.stringify({ data: parsedData })
+        });
+        showToast(res.message);
+        refreshCompanyDropdown();
+        setTimeout(() => { closeUploadDrawer(); resetUploadForm(); }, 1500);
+    } catch(e) { btn.disabled = false; btn.textContent = 'Confirm & Save'; }
+});
+
+// ========== DASHBOARD LOGIC ==========
+var allChanges = [], currentSort = { field: 'abs_change', dir: 'desc' };
+var trendChartInstance = null;
+var currentUpload1 = null, currentUpload2 = null;
+var activeTab = 'ALL';
+var months = ['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+document.getElementById('companyFilter').addEventListener('change', async function() {
+    const id = this.value;
+    const from = document.getElementById('fromUpload'), to = document.getElementById('toUpload');
+    from.innerHTML = to.innerHTML = '<option value="" disabled selected hidden>Choose a company first</option>';
+    document.getElementById('generateBtn').disabled = true;
+    if (from._customRebuild) from._customRebuild();
+    if (to._customRebuild) to._customRebuild();
+    if (!id) return;
+
+    // Show a temporary "Loading..." while uploads fetch
+    from.innerHTML = to.innerHTML = '<option value="" disabled selected hidden>Loading periods...</option>';
+    if (from._customRebuild) from._customRebuild();
+    if (to._customRebuild) to._customRebuild();
+
+    const uploads = await fetchJSON(`/api/uploads/${id}`);
+    if (!uploads || uploads.length === 0) {
+        from.innerHTML = to.innerHTML = '<option value="" disabled selected hidden>No periods uploaded yet</option>';
+        if (from._customRebuild) from._customRebuild();
+        if (to._customRebuild) to._customRebuild();
+        return;
+    }
+    from.innerHTML = '<option value="" disabled selected hidden>— Select period —</option>';
+    to.innerHTML   = '<option value="" disabled selected hidden>— Select period —</option>';
+    uploads.forEach(u => {
+        const label = `${String(u.day).padStart(2, '0')} ${months[u.month]} ${u.year}`;
+        from.innerHTML += `<option value="${u.id}">${label}</option>`;
+        to.innerHTML   += `<option value="${u.id}">${label}</option>`;
+    });
+    document.getElementById('generateBtn').disabled = false;
+    if (from._customRebuild) from._customRebuild();
+    if (to._customRebuild) to._customRebuild();
+});
+
+document.getElementById('generateBtn').addEventListener('click', async () => {
+    const uploadId1 = document.getElementById('fromUpload').value;
+    const uploadId2 = document.getElementById('toUpload').value;
+    const topN = document.getElementById('topNFilter').value;
+    if (!uploadId1 || !uploadId2) return showToast('Select both periods', 'error');
+    if (uploadId1 === uploadId2) return showToast('Select different periods', 'error');
+    currentUpload1 = uploadId1; currentUpload2 = uploadId2;
+    const btn = document.getElementById('generateBtn');
+    btn.disabled = true; btn.innerHTML = '<span class="loader"></span> Generating...';
+    try {
+        const result = await fetchJSON('/api/compare', {
+            method: 'POST',
+            body: JSON.stringify({ upload_id_1: uploadId1, upload_id_2: uploadId2, top_n: parseInt(topN) })
+        });
+        allChanges = result.all_changes;
+        document.getElementById('th_period1').textContent = result.period_1;
+        document.getElementById('th_period2').textContent = result.period_2;
+        document.getElementById('reportTitle').textContent = `${result.company}: ${result.period_1} → ${result.period_2}`;
+        const s = result.summary;
+        ['totalCount','increasedCount','decreasedCount','newCount','exitCount','unchangedCount']
+            .forEach((id, i) => { document.getElementById(id).textContent = [s.total,s.increased,s.decreased,s.new,s.exits,s.unchanged][i]; });
+        if (s.biggest_gainer) document.getElementById('biggestGainer').textContent = `${s.biggest_gainer.name} (+${s.biggest_gainer.pct_change}%)`;
+        if (s.biggest_loser)  document.getElementById('biggestLoser').textContent  = `${s.biggest_loser.name} (${s.biggest_loser.pct_change}%)`;
+        updateTabCounts();
+        switchTab('ALL');
+        ['summaryCards','resultsSection','chartsSection'].forEach(id => {
+            const el = document.getElementById(id); el.classList.remove('hidden'); el.style.display = '';
+        });
+    } catch(e) {} finally {
+        btn.disabled = false; btn.textContent = 'Generate Report';
+    }
+});
+
+function statusPill(status) {
+    const cls = { INCREASED:'badge-increased', DECREASED:'badge-decreased', NEW:'badge-new', EXIT:'badge-exit', UNCHANGED:'badge-unchanged' };
+    return `<span class="status-pill ${cls[status]||''}">${status}</span>`;
+}
+
+function getFilteredChanges() {
+    let data = allChanges;
+    if (activeTab !== 'ALL') data = data.filter(c => c.status === activeTab);
+    const q = document.getElementById('searchInput').value.toLowerCase();
+    if (q) data = data.filter(c => c.name.toLowerCase().includes(q));
+    // apply sort
+    data = [...data].sort((a, b) => {
+        let va = a[currentSort.field], vb = b[currentSort.field];
+        if (currentSort.field === 'name') { va = (va||'').toLowerCase(); vb = (vb||'').toLowerCase(); }
+        // For Decreased tab, sort by magnitude so -200 is "bigger" than -44
+        if (activeTab === 'DECREASED' && ['abs_change', 'pct_change'].includes(currentSort.field)) {
+            va = Math.abs(va); vb = Math.abs(vb);
+        }
+        return currentSort.dir === 'asc' ? (va < vb ? -1 : va > vb ? 1 : 0) : (va > vb ? -1 : va < vb ? 1 : 0);
+    });
+    return data;
+}
+
+function renderCurrentView() {
+    const data = getFilteredChanges();
+    const topN = parseInt(document.getElementById('topNFilter').value);
+    renderTable(data.slice(0, topN));
+    // Update export count labels
+    const countEl = document.getElementById('exportCurrentCount');
+    if (countEl) countEl.textContent = `(${Math.min(data.length, topN)} rows)`;
+    const allEl = document.getElementById('exportAllCount');
+    if (allEl) allEl.textContent = `(${allChanges.length} rows)`;
+    // Show/hide empty state
+    const emptyEl = document.getElementById('emptyTabState');
+    if (emptyEl) emptyEl.style.display = data.length === 0 ? 'block' : 'none';
+}
+
+function renderTable(changes) {
+    const body = document.getElementById('resultsBody');
+    body.innerHTML = '';
+    changes.forEach((c, i) => {
+        const plus = v => v > 0 ? '+' : '';
+        const tr = document.createElement('tr');
+        tr.className = `bg-${c.status.toLowerCase()}`;
+        tr.innerHTML = `
+            <td style="color:#94a3b8;font-weight:500;">${i+1}</td>
+            <td style="font-weight:600;color:#0d3d21;">${c.name}</td>
+            <td style="text-align:right;color:#64748b;">${c.status==='NEW'?'—':formatNumber(c.shares_1)}</td>
+            <td style="text-align:right;color:#0d3d21;">${c.status==='EXIT'?'—':formatNumber(c.shares_2)}</td>
+            <td style="text-align:right;font-weight:600;${c.abs_change>0?'color:#16a34a':c.abs_change<0?'color:#dc2626':'color:#94a3b8'}">${plus(c.abs_change)}${formatNumber(c.abs_change)}</td>
+            <td style="text-align:right;font-weight:700;${c.pct_change>0?'color:#16a34a':c.pct_change<0?'color:#dc2626':'color:#94a3b8'}">${c.status==='NEW'?'NEW':c.status==='EXIT'?'EXIT':plus(c.pct_change)+c.pct_change+'%'}</td>
+            <td style="text-align:center;">${statusPill(c.status)}</td>`;
+        body.appendChild(tr);
+    });
+}
+
+function updateTabCounts() {
+    document.getElementById('tabCountAll').textContent = allChanges.length;
+    document.getElementById('tabCountIncreased').textContent = allChanges.filter(c => c.status === 'INCREASED').length;
+    document.getElementById('tabCountDecreased').textContent = allChanges.filter(c => c.status === 'DECREASED').length;
+    document.getElementById('tabCountNew').textContent = allChanges.filter(c => c.status === 'NEW').length;
+    document.getElementById('tabCountExit').textContent = allChanges.filter(c => c.status === 'EXIT').length;
+}
+
+function switchTab(tab) {
+    activeTab = tab;
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tab);
+    });
+    renderCurrentView();
+}
+
+document.getElementById('searchInput').addEventListener('input', () => renderCurrentView());
+
+document.querySelectorAll('[data-sort]').forEach(th => {
+    th.addEventListener('click', () => {
+        const field = th.dataset.sort;
+        if (currentSort.field === field) currentSort.dir = currentSort.dir === 'asc' ? 'desc' : 'asc';
+        else { currentSort.field = field; currentSort.dir = 'desc'; }
+        renderCurrentView();
+    });
+});
+
+// Export menu
+function toggleExportMenu() {
+    const menu = document.getElementById('exportMenu');
+    menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+}
+document.addEventListener('click', (e) => {
+    const wrap = document.getElementById('exportDropdownWrap');
+    if (wrap && !wrap.contains(e.target)) {
+        document.getElementById('exportMenu').style.display = 'none';
+    }
+});
+
+function exportCSV(mode) {
+    document.getElementById('exportMenu').style.display = 'none';
+    if (!currentUpload1 || !currentUpload2) return;
+    let dataToExport;
+    if (mode === 'all') {
+        dataToExport = allChanges;
+    } else {
+        const topN = parseInt(document.getElementById('topNFilter').value);
+        dataToExport = getFilteredChanges().slice(0, topN);
+    }
+    // Build CSV client-side for instant download
+    const header = 'Rank,Shareholder Name,Period 1 Shares,Period 2 Shares,Absolute Change,% Change,Status\n';
+    const rows = dataToExport.map((c, i) =>
+        `${i+1},"${c.name}",${c.shares_1||0},${c.shares_2||0},${c.abs_change||0},${c.pct_change||0},${c.status}`
+    ).join('\n');
+    const csv = header + rows;
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const a = document.createElement('a');
+    const tabLabel = activeTab === 'ALL' ? 'all' : activeTab.toLowerCase();
+    a.href = URL.createObjectURL(blob);
+    a.download = `shareholding_${tabLabel}_${mode === 'all' ? 'full' : 'top'}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    showToast(`Exported ${dataToExport.length} rows`);
+}
+
+
+// ── Trend autocomplete ──
+(function() {
+    const input = document.getElementById('trendSearch');
+    const box   = document.getElementById('trendAutocomplete');
+
+    function showSuggestions(q) {
+        box.innerHTML = '';
+        if (!q || allChanges.length === 0) { box.style.display = 'none'; return; }
+        const matches = allChanges
+            .map(c => c.name)
+            .filter((n, i, a) => a.indexOf(n) === i)          // unique names
+            .filter(n => n.toLowerCase().includes(q.toLowerCase()))
+            .slice(0, 30);
+        if (matches.length === 0) { box.style.display = 'none'; return; }
+        matches.forEach(name => {
+            const div = document.createElement('div');
+            // highlight matching part
+            const idx = name.toLowerCase().indexOf(q.toLowerCase());
+            const hi  = name.substring(0, idx)
+                      + `<strong style="color:var(--g800)">${name.substring(idx, idx + q.length)}</strong>`
+                      + name.substring(idx + q.length);
+            div.innerHTML = hi;
+            div.style.cssText = 'padding:8px 12px;font-size:0.85rem;color:#334155;border-radius:7px;cursor:pointer;transition:background 0.1s;';
+            div.addEventListener('mouseenter', () => div.style.background = 'var(--g50)');
+            div.addEventListener('mouseleave', () => div.style.background = '');
+            div.addEventListener('mousedown', e => {
+                e.preventDefault();
+                input.value = name;
+                box.style.display = 'none';
+                document.getElementById('trendBtn').click();
+            });
+            box.appendChild(div);
+        });
+        box.style.display = 'block';
+    }
+
+    input.addEventListener('input',  () => showSuggestions(input.value.trim()));
+    input.addEventListener('focus',  () => { if (input.value.trim()) showSuggestions(input.value.trim()); });
+    input.addEventListener('blur',   () => setTimeout(() => { box.style.display = 'none'; }, 150));
+    input.addEventListener('keydown', e => {
+        if (e.key === 'Escape') { box.style.display = 'none'; }
+        if (e.key === 'Enter')  { box.style.display = 'none'; }
+        if (e.key === 'ArrowDown') {
+            const first = box.querySelector('div');
+            if (first) { e.preventDefault(); first.focus(); }
+        }
+    });
+    // keyboard navigation inside the list
+    box.addEventListener('keydown', e => {
+        const items = [...box.querySelectorAll('div')];
+        const idx   = items.indexOf(document.activeElement);
+        if (e.key === 'ArrowDown' && idx < items.length - 1) { e.preventDefault(); items[idx + 1].focus(); }
+        if (e.key === 'ArrowUp')   { e.preventDefault(); idx > 0 ? items[idx - 1].focus() : input.focus(); }
+        if (e.key === 'Enter' && idx >= 0) { items[idx].dispatchEvent(new MouseEvent('mousedown')); }
+        if (e.key === 'Escape') { box.style.display = 'none'; input.focus(); }
+    });
+    box.querySelectorAll('div').forEach(d => d.tabIndex = -1);
+})();
+
+document.getElementById('trendBtn').addEventListener('click', async () => {
+    const name = document.getElementById('trendSearch').value.trim();
+    const companyId = document.getElementById('companyFilter').value;
+    if (!name || !companyId) return showToast('Enter a name and select company', 'error');
+    try {
+        const trend = await fetchJSON('/api/trend', { method: 'POST', body: JSON.stringify({ company_id: companyId, shareholder_name: name }) });
+        if (trendChartInstance) trendChartInstance.destroy();
+        trendChartInstance = new Chart(document.getElementById('trendChart').getContext('2d'), {
+            type: 'line',
+            data: { labels: trend.map(t => t.period), datasets: [{ label: name, data: trend.map(t => t.shares), borderColor: '#1f7a42', backgroundColor: 'rgba(31,122,66,0.08)', fill: true, tension: 0.4, pointRadius: 5, pointBackgroundColor: '#1f7a42' }] },
+            options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { grid: { color: '#f1f5f9' }, title: { display: true, text: 'Shares' } }, x: { grid: { display: false } } } }
+        });
+    } catch(e) {}
+});
+</script>
+{% endblock %}

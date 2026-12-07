@@ -1,0 +1,15 @@
+{#
+  Shared tab bar for the Reimbursement section.
+  Set `active_tab` before including: 'claims' | 'org_card' | 'admin' | 'org_card_admin'.
+  The two admin tabs render only for users with the reimbursement-admin flag.
+#}
+{% set _on  = 'text-decoration:none;padding:8px 16px;border-radius:8px;background:#f0fdf4;color:#16a34a;font-weight:600;font-size:0.9rem;border:1px solid #bbf7d0;' %}
+{% set _off = 'text-decoration:none;padding:8px 16px;border-radius:8px;background:#fff;color:#64748b;font-weight:600;font-size:0.9rem;border:1px solid #e2e8f0;' %}
+<div style="display:flex;gap:12px;margin-bottom:24px;border-bottom:1px solid #e2e8f0;padding-bottom:12px;flex-wrap:wrap;">
+    <a href="/reimbursement/" style="{{ _on if active_tab == 'claims' else _off }}">My Claims</a>
+    <a href="/reimbursement/org-card" style="{{ _on if active_tab == 'org_card' else _off }}">Bills and Payment</a>
+    {% if session.get('user_access_reimbursement_admin') %}
+    <a href="/reimbursement/admin" style="{{ _on if active_tab == 'admin' else _off }}">Admin Panel</a>
+    <a href="/reimbursement/org-card/admin" style="{{ _on if active_tab == 'org_card_admin' else _off }}">Bills and Payment - Admin Panel</a>
+    {% endif %}
+</div>

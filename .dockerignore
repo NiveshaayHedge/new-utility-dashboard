@@ -1,0 +1,37 @@
+# Build cache + virtualenvs
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+.mypy_cache/
+
+# VCS
+.git/
+.gitignore
+.gitattributes
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Editors / IDE
+.idea/
+.vscode/
+*.swp
+
+# Logs
+*.log
+
+# Local-only artefacts
+deploy_zip/
+*.zip
+*.tar.gz
+
+# User-uploaded shareholding files — image stays small; UPLOAD_FOLDER is
+# re-created at startup. NOTE: keep the .gitkeep so the folder exists.
+static/uploads/*
+!static/uploads/.gitkeep

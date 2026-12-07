@@ -1,0 +1,75 @@
+{#
+  Bills of each saved expense line, side by side (Bill 1, Bill 2, ...), each
+  with View / Download, plus "+ Add bill" (up to 5) and × to remove one.
+  Used by reimbursement_new.html (draft) and reimbursement_edit.html (pending).
+  Needs from the page: `entries` (array of lines), renderEntries(), showToast().
+  For a pending claim the server rebuilds the summary PDF after each change.
+#}
+<input type="file" id="rbLineBillInput" style="display:none;" accept=".pdf,image/*" multiple>
+<script>
+const RB_LINE_MAX = 5;
+const RB_LINE_EXT = ['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'];
+let rbLineTarget = null;
+
+function lineBillsCell(it) {
+    const bills = it.bills || [];
+    const chips = bills.map(b => rbBillChip(
+        `/reimbursement/api/item/${it.id}/bill/${b.position}`, `Bill ${b.position}`, b.bill_filename,
+        bills.length > 1 ? `rbRemoveLineBill(${it.id}, ${b.position})` : null)).join('');
+    const add = bills.length < RB_LINE_MAX
+        ? `<button type="button" class="rb-icon-btn" style="color:#15803d;border-color:#bbf7d0;" onclick="rbAddLineBills(${it.id})" title="Add more bills to this line (max ${RB_LINE_MAX})">+ Add bill</button>`
+        : `<span style="font-size:0.7rem;color:#94a3b8;">max ${RB_LINE_MAX} bills</span>`;
+    return `<div style="display:flex;flex-wrap:wrap;align-items:center;">${chips || '<span style="color:#cbd5e1;margin-right:6px;">—</span>'}${add}</div>`;
+}
+
+function rbReplaceEntry(item) {
+    const idx = entries.findIndex(e => e.id === item.id);
+    if (idx >= 0) entries[idx] = item;
+    renderEntries();
+}
+
+function rbAddLineBills(itemId) {
+    rbLineTarget = itemId;
+    const inp = document.getElementById('rbLineBillInput');
+    inp.value = '';
+    inp.click();
+}
+
+document.getElementById('rbLineBillInput').addEventListener('change', async (ev) => {
+    const inp = ev.target;
+    const id = rbLineTarget;
+    if (!inp.files.length || !id) return;
+    const it = entries.find(e => e.id === id);
+    const room = RB_LINE_MAX - ((it && it.bills) ? it.bills.length : 0);
+    const files = Array.from(inp.files);
+    try {
+        const bad = files.find(f => !RB_LINE_EXT.includes((f.name.split('.').pop() || '').toLowerCase()));
+        if (bad) throw new Error(`${bad.name}: only images or PDF are allowed`);
+        if (files.length > room) throw new Error(`You can add ${room} more bill${room === 1 ? '' : 's'} to this line (max ${RB_LINE_MAX})`);
+        const fd = new FormData();
+        files.forEach(f => fd.append('bills', f));
+        showToast('Uploading...');
+        const res = await fetch(`/reimbursement/api/item/${id}/bills`, { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to add the bills');
+        rbReplaceEntry(data.item);
+        showToast('✓ ' + data.message + (data.claim && data.claim.status === 'pending' ? ' — summary PDF updated' : ''));
+    } catch (e) {
+        showToast(e.message, 'error');
+    } finally {
+        rbLineTarget = null;
+        inp.value = '';
+    }
+});
+
+async function rbRemoveLineBill(itemId, position) {
+    if (!confirm(`Remove Bill ${position} from this line?`)) return;
+    try {
+        const res = await fetch(`/reimbursement/api/item/${itemId}/bill/${position}/delete`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to remove the bill');
+        rbReplaceEntry(data.item);
+        showToast('Bill removed' + (data.claim && data.claim.status === 'pending' ? ' — summary PDF updated' : ''));
+    } catch (e) { showToast(e.message, 'error'); }
+}
+</script>

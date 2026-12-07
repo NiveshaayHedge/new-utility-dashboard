@@ -1,0 +1,30 @@
+flask==3.1.0
+sqlalchemy==2.0.36
+psycopg2-binary==2.9.10
+pdfplumber==0.11.4
+
+openpyxl==3.1.5
+pandas==2.2.3
+xlrd==2.0.1
+thefuzz==0.22.1
+gunicorn==23.0.0
+werkzeug==3.1.3
+python-dotenv==1.0.1
+requests
+
+# S3 uploads (modules/common/s3.py — reimbursement bills + claim PDFs)
+boto3
+
+# Reimbursement module — auto-generated claim PDF (cover + per-bill pages).
+# Pillow comes via pdfplumber; reportlab and pypdfium2 are explicit.
+reportlab
+pypdfium2
+
+# US Companies module (FMP API proxy)
+httpx
+
+# Delivery module — in-app daily NSE/BSE data-update scheduler (Mon-Fri 19:00 IST)
+apscheduler
+
+# Delivery module — psycopg 3 for the delivery databases
+psycopg[binary,pool]

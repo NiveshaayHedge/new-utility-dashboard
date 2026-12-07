@@ -1,0 +1,261 @@
+{% extends 'base.html' %}
+
+{% block title %}Utility Dashboard{% endblock %}
+
+{% block content %}
+<!-- Page Header -->
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;">
+    <div>
+        <h1 style="font-size:1.6rem;font-weight:700;color:#0d3d21;letter-spacing:-0.03em;">Delivery Admin</h1>
+        <p style="color:#64748b;font-size:0.875rem;margin-top:3px;">Update NSE/BSE data and manage the stock master.</p>
+    </div>
+    <a href="/delivery/" class="btn-ghost"
+        style="display:inline-flex;align-items:center;gap:8px;padding:8px 14px;font-size:0.8rem;font-weight:600;">
+        <i data-lucide="arrow-left" style="width:15px;height:15px;"></i> Back to Delivery Dash
+    </a>
+</div>
+
+<!-- Data Update Cards -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+    <div class="card p-5">
+        <h3 style="font-size:0.95rem;font-weight:700;color:#0d3d21;margin-bottom:6px;">NSE Data</h3>
+        <p style="font-size:0.83rem;color:#64748b;margin-bottom:12px;">Last Updated:
+            <span id="nseDateDisplay" style="font-weight:700;color:#1f7a42;">{{ nse_date }}</span></p>
+        <button onclick="triggerDlvUpdate('nse')" id="btnUpdNse" class="btn-primary"
+            style="padding:8px 16px;font-size:0.8rem;">Update NSE Data</button>
+        <div id="nseUpdMsg" style="font-size:0.78rem;margin-top:10px;"></div>
+    </div>
+    <div class="card p-5">
+        <h3 style="font-size:0.95rem;font-weight:700;color:#0d3d21;margin-bottom:6px;">BSE Data</h3>
+        <p style="font-size:0.83rem;color:#64748b;margin-bottom:12px;">Last Updated:
+            <span id="bseDateDisplay" style="font-weight:700;color:#1f7a42;">{{ bse_date }}</span></p>
+        <button onclick="triggerDlvUpdate('bse')" id="btnUpdBse" class="btn-primary"
+            style="padding:8px 16px;font-size:0.8rem;">Update BSE Data</button>
+        <div id="bseUpdMsg" style="font-size:0.78rem;margin-top:10px;"></div>
+    </div>
+</div>
+
+<!-- Stock Master -->
+<div class="card p-5">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+        <h3 style="font-size:0.95rem;font-weight:700;color:#0d3d21;">Stock Master (list_stocks)</h3>
+        <div style="display:flex;gap:10px;align-items:center;">
+            <button onclick="testNseConn()" class="btn-ghost" style="padding:7px 12px;font-size:0.75rem;font-weight:700;"
+                title="Diagnose NSE data-source connectivity">Test NSE Connection</button>
+            <button onclick="openStockModal()" class="btn-primary" style="padding:7px 14px;font-size:0.8rem;">+ Add New Stock</button>
+        </div>
+    </div>
+    <input type="text" id="stockSearch" class="form-input mb-4" placeholder="Search by Symbol or Scrip..."
+        onkeyup="filterDlvStocks()" style="max-width:380px;">
+    <div style="max-height:520px;overflow-y:auto;">
+        <table class="data-table w-full dlv-result-table">
+            <thead>
+                <tr>
+                    <th style="padding:12px 14px;font-size:0.72rem;color:#64748b;text-align:left;">Symbol</th>
+                    <th style="padding:12px 14px;font-size:0.72rem;color:#64748b;text-align:left;">Scrip Code</th>
+                    <th style="padding:12px 14px;font-size:0.72rem;color:#64748b;text-align:center;">NSE</th>
+                    <th style="padding:12px 14px;font-size:0.72rem;color:#64748b;text-align:center;">BSE</th>
+                    <th style="padding:12px 14px;font-size:0.72rem;color:#64748b;text-align:center;">Action</th>
+                </tr>
+            </thead>
+            <tbody id="stockTableBody">
+                <tr><td colspan="5" style="padding:30px;text-align:center;color:#94a3b8;">Loading...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Stock Modal -->
+<div id="stockModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.45);z-index:100;align-items:center;justify-content:center;padding:20px;">
+    <div class="card" style="background:#fff;max-width:440px;width:100%;padding:22px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+            <h3 id="stockModalTitle" style="font-size:0.95rem;font-weight:700;color:#0d3d21;">Add Stock</h3>
+            <button onclick="closeStockModal()" style="color:#94a3b8;font-size:1.2rem;line-height:1;">&times;</button>
+        </div>
+        <label class="dlv-label">SYMBOL</label>
+        <input type="text" id="modalSymbol" class="form-input mb-3">
+        <label class="dlv-label">SCRIP CODE</label>
+        <input type="number" id="modalScrip" class="form-input mb-3">
+        <div style="display:flex;gap:24px;margin-bottom:10px;">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.83rem;font-weight:600;color:#374151;">
+                <input type="checkbox" id="modalNSE" class="w-4 h-4 rounded border-gray-300" style="accent-color:#1f7a42;"> NSE Active
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.83rem;font-weight:600;color:#374151;">
+                <input type="checkbox" id="modalBSE" class="w-4 h-4 rounded border-gray-300" style="accent-color:#1f7a42;"> BSE Active
+            </label>
+        </div>
+        <div id="modalMsg" style="font-size:0.78rem;color:#dc2626;min-height:18px;"></div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px;">
+            <button onclick="closeStockModal()" class="btn-ghost" style="padding:7px 14px;font-size:0.8rem;">Close</button>
+            <button onclick="saveDlvStock()" id="btnSaveStock" class="btn-primary" style="padding:7px 14px;font-size:0.8rem;">Save Changes</button>
+        </div>
+    </div>
+</div>
+
+<style>
+    .dlv-label {
+        display: block;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #64748b;
+        margin-bottom: 5px;
+        letter-spacing: 0.04em;
+    }
+
+    .dlv-result-table th {
+        position: sticky; top: 0; z-index: 10; background: #f8fafc;
+        border-bottom: 2px solid #e2e8f0; white-space: nowrap;
+    }
+
+    .dlv-result-table td { border-bottom: 1px solid #f1f5f9; }
+
+    .dlv-badge-yes { background: #dcfce7; color: #15803d; padding: 2px 10px; border-radius: 99px; font-size: 0.72rem; font-weight: 700; }
+    .dlv-badge-no { background: #f1f5f9; color: #64748b; padding: 2px 10px; border-radius: 99px; font-size: 0.72rem; font-weight: 700; }
+</style>
+
+<script>
+    window._dlvAdminStocks = [];
+    window._dlvStockEditMode = false;
+
+    // ── Data updates ──
+    window.triggerDlvUpdate = async function (type) {
+        const btn = document.getElementById(type === 'nse' ? 'btnUpdNse' : 'btnUpdBse');
+        const msg = document.getElementById(type + 'UpdMsg');
+        const dateDisplay = document.getElementById(type + 'DateDisplay');
+        btn.disabled = true;
+        btn.innerText = 'Updating... (this can take a few minutes)';
+        msg.innerText = '';
+        try {
+            const res = await fetch('/delivery/admin/api/update/' + type, { method: 'POST' });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || data.error || 'Update failed');
+            msg.innerText = data.message;
+            msg.style.color = data.status === 'success' ? '#15803d' : '#2563eb';
+            if (data.last_date && data.last_date !== 'None' && dateDisplay) dateDisplay.innerText = data.last_date;
+        } catch (e) {
+            msg.innerText = 'Error: ' + e.message;
+            msg.style.color = '#dc2626';
+        } finally {
+            btn.disabled = false;
+            btn.innerText = 'Update ' + type.toUpperCase() + ' Data';
+        }
+    };
+
+    window.testNseConn = async function () {
+        showToast('Testing NSE connectivity...', 'info');
+        try {
+            const res = await fetch('/delivery/admin/api/test-nse-connection');
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || 'Test failed');
+            showToast((data.results && data.results.diagnosis) || 'Done', 'info');
+        } catch (e) {
+            showToast('Error: ' + e.message, 'error');
+        }
+    };
+
+    // ── Stock master ──
+    window.fetchDlvStocks = async function () {
+        try {
+            const res = await fetch('/delivery/admin/api/stocks');
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || data.error || 'Failed');
+            window._dlvAdminStocks = data.data || [];
+            renderDlvStocks(window._dlvAdminStocks);
+        } catch (e) {
+            document.getElementById('stockTableBody').innerHTML =
+                `<tr><td colspan="5" style="padding:30px;text-align:center;color:#dc2626;">${e.message}</td></tr>`;
+        }
+    };
+
+    window.renderDlvStocks = function (stocks) {
+        const tbody = document.getElementById('stockTableBody');
+        if (!stocks.length) {
+            tbody.innerHTML = '<tr><td colspan="5" style="padding:30px;text-align:center;color:#94a3b8;">No stocks</td></tr>';
+            return;
+        }
+        tbody.innerHTML = stocks.map(s => `
+            <tr>
+                <td style="padding:10px 14px;font-size:0.83rem;font-weight:600;color:#0d3d21;">${s.symbol}</td>
+                <td style="padding:10px 14px;font-size:0.83rem;color:#475569;">${s.scrip || '-'}</td>
+                <td style="padding:10px 14px;text-align:center;"><span class="${s.NSE ? 'dlv-badge-yes' : 'dlv-badge-no'}">${s.NSE ? 'Yes' : 'No'}</span></td>
+                <td style="padding:10px 14px;text-align:center;"><span class="${s.BSE ? 'dlv-badge-yes' : 'dlv-badge-no'}">${s.BSE ? 'Yes' : 'No'}</span></td>
+                <td style="padding:10px 14px;text-align:center;">
+                    <button class="btn-ghost" style="padding:4px 12px;font-size:0.72rem;font-weight:700;"
+                        onclick="openStockModal('${s.symbol}')">Edit</button>
+                </td>
+            </tr>`).join('');
+    };
+
+    window.filterDlvStocks = function () {
+        const term = (document.getElementById('stockSearch').value || '').toLowerCase();
+        renderDlvStocks(window._dlvAdminStocks.filter(s =>
+            s.symbol.toLowerCase().includes(term) ||
+            (s.scrip && s.scrip.toString().includes(term))));
+    };
+
+    window.openStockModal = function (symbol) {
+        document.getElementById('modalMsg').innerText = '';
+        const symInput = document.getElementById('modalSymbol');
+        if (symbol) {
+            window._dlvStockEditMode = true;
+            document.getElementById('stockModalTitle').innerText = 'Edit Stock';
+            const stock = window._dlvAdminStocks.find(s => s.symbol === symbol);
+            symInput.value = stock.symbol;
+            symInput.disabled = true;
+            document.getElementById('modalScrip').value = stock.scrip ?? '';
+            document.getElementById('modalNSE').checked = stock.NSE === 1;
+            document.getElementById('modalBSE').checked = stock.BSE === 1;
+        } else {
+            window._dlvStockEditMode = false;
+            document.getElementById('stockModalTitle').innerText = 'Add New Stock';
+            symInput.value = ''; symInput.disabled = false;
+            document.getElementById('modalScrip').value = '';
+            document.getElementById('modalNSE').checked = false;
+            document.getElementById('modalBSE').checked = false;
+        }
+        document.getElementById('stockModal').style.display = 'flex';
+    };
+
+    window.closeStockModal = function () {
+        document.getElementById('stockModal').style.display = 'none';
+    };
+
+    window.saveDlvStock = async function () {
+        const symbol = document.getElementById('modalSymbol').value.trim();
+        const scrip = document.getElementById('modalScrip').value;
+        const nse = document.getElementById('modalNSE').checked ? 1 : 0;
+        const bse = document.getElementById('modalBSE').checked ? 1 : 0;
+        const msg = document.getElementById('modalMsg');
+        const btn = document.getElementById('btnSaveStock');
+        if (!symbol) { msg.innerText = 'Symbol is required'; return; }
+
+        const payload = { symbol, scrip: scrip ? parseInt(scrip) : null, nse, bse };
+        const url = window._dlvStockEditMode
+            ? '/delivery/admin/api/stocks/' + encodeURIComponent(symbol)
+            : '/delivery/admin/api/stocks';
+        btn.disabled = true; btn.innerText = 'Saving...'; msg.innerText = '';
+        try {
+            const res = await fetch(url, {
+                method: window._dlvStockEditMode ? 'PUT' : 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
+            const data = await res.json();
+            if (!res.ok) { msg.innerText = data.detail || 'Error saving stock'; return; }
+            closeStockModal();
+            showToast(data.message || 'Saved', 'success');
+            fetchDlvStocks();
+        } catch (e) {
+            msg.innerText = 'Network error';
+        } finally {
+            btn.disabled = false; btn.innerText = 'Save Changes';
+        }
+    };
+
+    // init
+    (function () {
+        fetchDlvStocks();
+        if (window.lucide) lucide.createIcons();
+    })();
+</script>
+{% endblock %}

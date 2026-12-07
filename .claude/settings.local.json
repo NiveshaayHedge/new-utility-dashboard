@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__Claude_in_Chrome__tabs_context_mcp",
+      "WebFetch(domain:www.tijoristack.ai)",
+      "mcp__26785612-8261-4118-b925-ad5e7be11559__scraper_fetch_url",
+      "Bash(python -c ' *)"
+    ]
+  }
+}

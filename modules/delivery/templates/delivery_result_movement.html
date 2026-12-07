@@ -1,0 +1,234 @@
+{% extends 'base.html' %}
+
+{% block title %}Utility Dashboard{% endblock %}
+
+{% block content %}
+<!-- Page Header -->
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;">
+    <div>
+        <h1 style="font-size:1.6rem;font-weight:700;color:#0d3d21;letter-spacing:-0.03em;">Result Movement</h1>
+        <p style="color:#64748b;font-size:0.875rem;margin-top:3px;">Result-day price vs current market price, per result table.</p>
+    </div>
+    <div style="display:flex;gap:10px;">
+        {% if is_delivery_admin %}
+        <a href="/delivery/admin" class="btn-primary"
+            style="display:inline-flex;align-items:center;gap:8px;padding:8px 14px;font-size:0.8rem;">
+            <i data-lucide="shield" style="width:15px;height:15px;"></i> Admin Panel
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Table Picker -->
+<div class="card p-5 mb-6">
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+        <div>
+            <label class="dlv-label">SCHEMA</label>
+            <select id="rmSchema" class="form-input" onchange="rmSchemaChanged()">
+                <option value="">Loading...</option>
+            </select>
+        </div>
+        <div>
+            <label class="dlv-label">RESULT TABLE</label>
+            <select id="rmTable" class="form-input">
+                <option value="">Select a schema first</option>
+            </select>
+        </div>
+        <div>
+            <button type="button" onclick="loadResultMovement()" class="btn-primary"
+                style="width:100%;padding:10px;display:flex;align-items:center;justify-content:center;gap:8px;">
+                <i data-lucide="activity" style="width:16px;height:16px;"></i> Load Result Movement
+            </button>
+        </div>
+    </div>
+    <!-- Filters -->
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-4 items-end mt-4" id="rmFilters" style="display:none;">
+        <div>
+            <label class="dlv-label">RESULT DATE</label>
+            <input type="date" id="rmFltDate" class="form-input" onchange="_dlvAnalysisRender()">
+        </div>
+        <div>
+            <label class="dlv-label">CMP FILTER</label>
+            <select id="rmFltCmp" class="form-input" onchange="_dlvAnalysisRender()">
+                <option value="">All</option>
+                <option value="10">&gt; 10</option>
+                <option value="25">&gt; 25</option>
+                <option value="50">&gt; 50</option>
+            </select>
+        </div>
+        <div>
+            <label class="dlv-label">% CHANGE</label>
+            <select id="rmFltPerCh" class="form-input" onchange="_dlvAnalysisRender()">
+                <option value="">All</option>
+                <option value="10">&gt; 10 %</option>
+                <option value="25">&gt; 25 %</option>
+                <option value="50">&gt; 50 %</option>
+            </select>
+        </div>
+        <div>
+            <button type="button" class="btn-ghost" style="padding:9px 14px;font-size:0.8rem;font-weight:600;"
+                onclick="rmResetFilters()">Reset Filters</button>
+        </div>
+    </div>
+</div>
+
+<!-- Result area (renderer from delivery_shared.html) -->
+<div id="dlvAnalysisResult" style="display:none;"></div>
+
+<!-- Loading overlay (fixed + centered so it is visible wherever the user is) -->
+<div id="dlvLoading"
+    style="display:none;position:fixed;inset:0;z-index:400;background:rgba(255,255,255,0.72);backdrop-filter:blur(2px);align-items:center;justify-content:center;flex-direction:column;">
+    <div class="loader" style="border-width:4px;border-top-color:#1f7a42;width:36px;height:36px;margin-bottom:16px;"></div>
+    <h3 style="font-size:1rem;font-weight:700;color:#0d3d21;" id="dlvLoadingText">Loading...</h3>
+</div>
+
+{% include 'delivery_shared.html' %}
+
+<script>
+    window._rmStructure = {};      // schema -> [tables]
+    window._rmContext = null;      // { schema, table, isNse }
+
+    window.dlvShowLoading = function (msg) {
+        const l = document.getElementById('dlvLoading');
+        const t = document.getElementById('dlvLoadingText');
+        if (t) t.innerText = msg || 'Loading...';
+        if (l) l.style.display = 'flex';
+    };
+    window.dlvHideLoading = function () {
+        const l = document.getElementById('dlvLoading');
+        if (l) l.style.display = 'none';
+    };
+
+    // Filter hook consumed by the shared renderer
+    window.dlvAnalysisFilter = function (rows) {
+        const fDate = (document.getElementById('rmFltDate') || {}).value;
+        const fCmp = parseFloat((document.getElementById('rmFltCmp') || {}).value || '');
+        const fPc = parseFloat((document.getElementById('rmFltPerCh') || {}).value || '');
+        if (fDate) rows = rows.filter(r => r.Date === fDate);
+        if (fCmp) rows = rows.filter(r => Number(r.CMP) > fCmp);
+        if (fPc) rows = rows.filter(r => Number(r.PerCh) > fPc);
+        return rows;
+    };
+
+    window.rmResetFilters = function () {
+        ['rmFltDate', 'rmFltCmp', 'rmFltPerCh'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = '';
+        });
+        if (window._dlvAnalysisRender) window._dlvAnalysisRender();
+    };
+
+    window.loadRmStructure = async function () {
+        const schemaSel = document.getElementById('rmSchema');
+        try {
+            const res = await fetch('/delivery/api/db-explorer');
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            window._rmStructure = await res.json();
+            const schemas = Object.keys(window._rmStructure).sort();
+            schemaSel.innerHTML = '<option value="">Select schema</option>' +
+                schemas.map(s => `<option value="${s}">${s.toUpperCase()}</option>`).join('');
+        } catch (e) {
+            schemaSel.innerHTML = '<option value="">Failed to load</option>';
+            showToast('Failed to load database structure: ' + e.message, 'error');
+        }
+    };
+
+    window.rmSchemaChanged = function () {
+        const schema = document.getElementById('rmSchema').value;
+        const tableSel = document.getElementById('rmTable');
+        const tables = (window._rmStructure[schema] || []).slice().sort();
+        tableSel.innerHTML = tables.length
+            ? '<option value="">Select table</option>' + tables.map(t => `<option value="${t}">${t}</option>`).join('')
+            : '<option value="">No tables</option>';
+    };
+
+    window.loadResultMovement = async function () {
+        const schema = document.getElementById('rmSchema').value;
+        const table = document.getElementById('rmTable').value;
+        if (!schema || !table) { showToast('Pick a schema and a result table first.', 'error'); return; }
+        const isNse = table.toLowerCase().includes('nse');
+        window._rmContext = { schema, table, isNse };
+        dlvShowLoading('Loading ' + schema + '.' + table + '...');
+        try {
+            const qs = new URLSearchParams({ schema, table });
+            const res = await fetch('/delivery/api/result-movement?' + qs);
+            const body = await res.json();
+            if (!res.ok || !body.success) throw new Error(body.error || ('HTTP ' + res.status));
+            document.getElementById('rmFilters').style.display = 'grid';
+            const title = body.title || `${isNse ? 'NSE' : 'BSE'} Result Movement: ${table}`;
+            renderDlvAnalysisTable(title, [
+                { key: 'Symbol', label: 'Symbol' },
+                { key: 'Date', label: 'Result Date' },
+                { key: 'BRD', label: 'BRD Price', num: true },
+                { key: 'CMP', label: 'CMP', num: true },
+                { key: 'PerCh', label: '% Change', num: true },
+            ], body.data || [], isNse ? 'NSE' : 'BSE',
+                `<button onclick="rmCopyAll()" class="btn-primary" style="padding:6px 12px;font-size:0.75rem;font-weight:700;background:#ca8a04;">Copy All (NSE+BSE)</button>`);
+            if (body.latest_date) {
+                showToast('Prices as of ' + body.latest_date, 'info');
+            }
+        } catch (e) {
+            showToast('Error: ' + e.message, 'error');
+        } finally {
+            dlvHideLoading();
+        }
+    };
+
+    /* Copy All: fetch the companion NSE/BSE table of the same result set,
+       merge symbols (deduped, NSE wins) — port of the original utils.js logic. */
+    window.rmCopyAll = async function () {
+        if (!window._rmContext) { showToast('Load a result table first.', 'error'); return; }
+        const { schema, table, isNse } = window._rmContext;
+        const selectedDate = (document.getElementById('rmFltDate') || {}).value || '';
+        const schemaTables = window._rmStructure[schema] || [];
+
+        let nseTable = table, bseTable = table;
+        const nseTables = schemaTables.filter(t => t.toLowerCase().includes('nse'));
+        const bseTables = schemaTables.filter(t => t.toLowerCase().includes('bse'));
+        if (isNse) {
+            const base = table.toLowerCase().replace(/[_]?nse[_]?/g, '');
+            const match = bseTables.find(t => t.toLowerCase().replace(/[_]?bse[_]?/g, '') === base);
+            bseTable = match || table.toLowerCase().replace(/_nse\b/g, '_bse').replace(/\bnse\b/g, 'bse');
+        } else {
+            const base = table.toLowerCase().replace(/[_]?bse[_]?/g, '');
+            const match = nseTables.find(t => t.toLowerCase().replace(/[_]?nse[_]?/g, '') === base);
+            nseTable = match || table.toLowerCase().replace(/_bse\b/g, '_nse').replace(/\bbse\b/g, 'nse');
+        }
+
+        dlvShowLoading('Fetching NSE + BSE symbol lists...');
+        try {
+            const fetchRows = async (tbl) => {
+                try {
+                    const res = await fetch(`/delivery/api/result-movement?schema=${encodeURIComponent(schema)}&table=${encodeURIComponent(tbl)}`);
+                    if (!res.ok) return [];
+                    const pl = await res.json();
+                    return pl.success ? (pl.data || []) : [];
+                } catch (_) { return []; }
+            };
+            const [nseRaw, bseRaw] = await Promise.all([fetchRows(nseTable), fetchRows(bseTable)]);
+            const nseRows = selectedDate ? nseRaw.filter(r => r.Date === selectedDate) : nseRaw;
+            const bseRows = selectedDate ? bseRaw.filter(r => r.Date === selectedDate) : bseRaw;
+
+            const nseSet = new Set(nseRows.map(dlvExtractSymbol));
+            const nseFmt = nseRows.map(dlvExtractSymbol).filter(Boolean).map(s => 'NSE:' + s);
+            const bseFmt = bseRows.filter(r => !nseSet.has(dlvExtractSymbol(r)))
+                .map(dlvExtractSymbol).filter(Boolean).map(s => 'BSE:' + s);
+            const all = [...nseFmt, ...bseFmt];
+            if (!all.length) {
+                showToast(`No symbols found (NSE "${nseTable}": ${nseRaw.length}, BSE "${bseTable}": ${bseRaw.length})`, 'info');
+                return;
+            }
+            const summary = `${all.length} symbols • NSE: ${nseFmt.length} • BSE-only: ${bseFmt.length}${selectedDate ? ' • Date: ' + selectedDate : ''}`;
+            showDlvCopyModal(all.join(','), summary);
+        } finally {
+            dlvHideLoading();
+        }
+    };
+
+    // init
+    (function () {
+        loadRmStructure();
+        if (window.lucide) lucide.createIcons();
+    })();
+</script>
+{% endblock %}

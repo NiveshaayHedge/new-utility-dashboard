@@ -1,0 +1,624 @@
+{% extends "base.html" %}
+{% block title %}Bills and Payment - Admin Panel{% endblock %}
+
+{% block content %}
+<style>
+/* Wide table: it scrolls sideways; headers never wrap; the small History
+   column stays on screen at the right edge. */
+.oc-table th { white-space: nowrap; }
+.oc-table th.oc-bills { border-top: 3px solid #8b5cf6; color: #6d28d9; }
+.oc-table th.oc-pay   { border-top: 3px solid #3b82f6; color: #1d4ed8; }
+.oc-table td.oc-bills-col { background: rgba(139, 92, 246, 0.03); }
+.oc-table td.oc-pay-col   { background: rgba(59, 130, 246, 0.03); }
+.data-table th.oc-sticky, .data-table td.oc-sticky {
+    position: sticky; right: 0; z-index: 1; background: #fff;
+    box-shadow: -8px 0 8px -8px rgba(15, 23, 42, 0.18);
+}
+.data-table th.oc-sticky { background: #f4f7f4; z-index: 2; }
+.data-table tr:hover td.oc-sticky { background: #f7faf7; }
+</style>
+
+<!-- Page Header -->
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:28px;">
+    <div>
+        <h1 style="font-size:1.6rem;font-weight:700;color:#0d3d21;letter-spacing:-0.03em;">
+            Bills and Payment - Admin Panel
+        </h1>
+        <p style="color:#64748b;font-size:0.875rem;margin-top:3px;">
+            Every payment logged against the organisation's card. Check the bills (Bills Action), then complete or reject the payment (Payment Action).
+        </p>
+    </div>
+    <button type="button" onclick="exportExcel()" class="btn-primary" style="display:inline-flex;align-items:center;gap:7px;" title="Download the entries shown below (with the current filters) as an Excel file">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Export to Excel (.xlsx)
+    </button>
+</div>
+
+{% set active_tab = 'org_card_admin' %}
+{% include 'reimbursement_tabs.html' %}
+
+<!-- Search & Filters -->
+<div style="background:#fff;border-radius:12px;padding:16px;margin-bottom:20px;box-shadow:0 1px 3px rgba(0,0,0,0.05);display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;">
+    <div style="flex:1;min-width:200px;">
+        <label style="display:block;font-size:0.75rem;font-weight:600;color:#475569;margin-bottom:6px;">SEARCH</label>
+        <input type="text" id="searchInput" placeholder="Search by user, company, payment for, paid to, remark..." style="width:100%;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;outline:none;" oninput="applyFilters()">
+    </div>
+    <div>
+        <label style="display:block;font-size:0.75rem;font-weight:600;color:#475569;margin-bottom:6px;">PAID FROM</label>
+        <input type="date" id="dateFrom" style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;outline:none;color:#334155;" onchange="applyFilters()">
+    </div>
+    <div>
+        <label style="display:block;font-size:0.75rem;font-weight:600;color:#475569;margin-bottom:6px;">PAID TO</label>
+        <input type="date" id="dateTo" style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;outline:none;color:#334155;" onchange="applyFilters()">
+    </div>
+    <div>
+        <label style="display:block;font-size:0.75rem;font-weight:600;color:#475569;margin-bottom:6px;">USER</label>
+        <select id="userFilter" style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;outline:none;color:#334155;background:#fff;width:200px;" onchange="applyFilters()">
+            <option value="all">All users</option>
+        </select>
+    </div>
+    <div>
+        <label style="display:block;font-size:0.75rem;font-weight:600;color:#475569;margin-bottom:6px;">COMPANY</label>
+        <select id="companyFilter" style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;outline:none;color:#334155;background:#fff;width:130px;" onchange="applyFilters()">
+            <option value="all">All</option>
+            {% for c in companies %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+        </select>
+    </div>
+    <div>
+        <label style="display:block;font-size:0.75rem;font-weight:600;color:#475569;margin-bottom:6px;">STATUS</label>
+        <select id="statusFilter" style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;outline:none;color:#334155;background:#fff;width:130px;" onchange="applyFilters()">
+            <option value="all">All</option>
+            <option value="pending">Pending</option>
+            <option value="completed">Completed</option>
+            <option value="rejected">Rejected</option>
+        </select>
+    </div>
+    <div>
+        <label style="display:block;font-size:0.75rem;font-weight:600;color:#475569;margin-bottom:6px;">BILLS STATUS</label>
+        <select id="billStatusFilter" style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;outline:none;color:#334155;background:#fff;width:130px;" onchange="applyFilters()">
+            <option value="all">All</option>
+            <option value="pending">Pending</option>
+            <option value="verified">Verified</option>
+            <option value="rejected">Rejected</option>
+        </select>
+    </div>
+    <div>
+        <label style="display:block;font-size:0.75rem;font-weight:600;color:#475569;margin-bottom:6px;">BILL</label>
+        <select id="billFilter" style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;outline:none;color:#334155;background:#fff;width:130px;" onchange="applyFilters()">
+            <option value="all">All</option>
+            <option value="missing">Missing</option>
+            <option value="attached">Attached</option>
+        </select>
+    </div>
+    <button onclick="clearFilters()" class="btn-ghost" style="padding:9px 16px;">Clear</button>
+</div>
+
+<!-- Summary Stats -->
+<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(150px, 1fr));gap:12px;margin-bottom:24px;">
+    <div class="card stat-card" style="padding:16px;text-align:center;position:relative;overflow:hidden;background:#fffbeb;border:1px solid #fde68a;" title="All pending entries, whatever the filters">
+        <p style="font-size:0.72rem;font-weight:700;color:#b45309;letter-spacing:0.04em;margin-bottom:6px;">WAITING FOR ME</p>
+        <p style="font-size:1.6rem;font-weight:800;color:#b45309;" id="statWaiting">0</p>
+    </div>
+    <div class="card stat-card" style="padding:16px;text-align:center;position:relative;overflow:hidden;background:#f5f3ff;border:1px solid #ddd6fe;" title="Entries with at least one bill whose bills are still Pending, whatever the filters">
+        <p style="font-size:0.72rem;font-weight:700;color:#6d28d9;letter-spacing:0.04em;margin-bottom:6px;">BILLS TO CHECK</p>
+        <p style="font-size:1.6rem;font-weight:800;color:#6d28d9;" id="statBillsToCheck">0</p>
+    </div>
+    <div class="card stat-card dkgreen" style="padding:16px;text-align:center;">
+        <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">TOTAL ENTRIES</p>
+        <p style="font-size:1.6rem;font-weight:700;color:#0d3d21;" id="statTotal">0</p>
+    </div>
+    <div class="card stat-card" style="padding:16px;text-align:center;position:relative;overflow:hidden;">
+        <div style="position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#f59e0b,#fbbf24);border-radius:14px 14px 0 0;"></div>
+        <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">PENDING</p>
+        <p style="font-size:1.6rem;font-weight:700;color:#d97706;" id="statPending">0</p>
+    </div>
+    <div class="card stat-card green" style="padding:16px;text-align:center;">
+        <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">COMPLETED</p>
+        <p style="font-size:1.6rem;font-weight:700;color:#16a34a;" id="statCompleted">0</p>
+    </div>
+    <div class="card stat-card red" style="padding:16px;text-align:center;">
+        <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">REJECTED</p>
+        <p style="font-size:1.6rem;font-weight:700;color:#dc2626;" id="statRejected">0</p>
+    </div>
+    <div class="card stat-card red" style="padding:16px;text-align:center;">
+        <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">BILL MISSING</p>
+        <p style="font-size:1.6rem;font-weight:700;color:#dc2626;" id="statMissing">0</p>
+    </div>
+    <div class="card stat-card green" style="padding:16px;text-align:center;">
+        <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">COMPLETED AMOUNT</p>
+        <p style="font-size:1.3rem;font-weight:700;color:#15803d;" id="statDoneAmount">₹0</p>
+    </div>
+    <div class="card stat-card blue" style="padding:16px;text-align:center;">
+        <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">TOTAL AMOUNT</p>
+        <p style="font-size:1.3rem;font-weight:700;color:#1d4ed8;" id="statAmount">₹0</p>
+    </div>
+</div>
+
+<!-- Payments Table -->
+<div class="card" style="overflow:hidden;">
+    <div style="overflow-x:auto;">
+        <table class="data-table oc-table" style="width:100%;border-collapse:collapse;">
+            <thead>
+                <tr>
+                    <th style="text-align:left;">#</th>
+                    <th style="text-align:left;">Paid By</th>
+                    <th style="text-align:left;">Company</th>
+                    <th style="text-align:left;">Date</th>
+                    <th style="text-align:left;">Payment For</th>
+                    <th style="text-align:left;">Paid To</th>
+                    <th style="text-align:right;">Amount</th>
+                    <th style="text-align:left;" class="oc-bills">Bills</th>
+                    <th style="text-align:left;" class="oc-bills">Bills Status</th>
+                    <th style="text-align:center;" class="oc-bills">Bills Action</th>
+                    <th style="text-align:left;" class="oc-pay">Payment Status</th>
+                    <th style="text-align:center;" class="oc-pay">Payment Action</th>
+                    <th style="text-align:left;">Remarks</th>
+                    <th style="text-align:center;" class="oc-sticky">History</th>
+                </tr>
+            </thead>
+            <tbody id="paymentsBody"></tbody>
+        </table>
+    </div>
+    <div id="emptyState" style="display:none;padding:60px 20px;text-align:center;">
+        <div style="width:56px;height:56px;background:linear-gradient(135deg,#f0fdf4,#dcfce7);border-radius:14px;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1f7a42" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+        </div>
+        <p style="font-size:0.95rem;font-weight:600;color:#475569;margin-bottom:4px;">No entries found</p>
+        <p style="font-size:0.82rem;color:#94a3b8;">No Bills and Payment entries match the selected filters.</p>
+    </div>
+</div>
+
+<!-- Status Change Confirmation Modal -->
+<div id="statusModalWrap" onclick="if(event.target===this) closeStatusModal()" style="display:none;position:fixed;inset:0;z-index:500;background:rgba(0,0,0,0.3);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:20px;">
+    <div id="statusModal" style="width:460px;max-width:100%;background:#fff;border-radius:18px;transition:transform 0.22s cubic-bezier(0.4,0,0.2,1),opacity 0.22s ease;transform:scale(0.95);opacity:0;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,0.12);">
+        <div style="padding:20px 24px 16px;border-bottom:1px solid #f1f5f9;display:flex;align-items:center;justify-content:space-between;">
+            <div>
+                <h2 id="statusModalTitle" style="font-size:1rem;font-weight:700;color:#0d3d21;"></h2>
+                <p id="statusModalSub" style="font-size:0.78rem;color:#94a3b8;margin-top:2px;"></p>
+            </div>
+            <button type="button" onclick="closeStatusModal()" style="width:32px;height:32px;border:none;background:#f1f5f9;border-radius:8px;cursor:pointer;font-size:1.1rem;color:#64748b;" onmouseover="this.style.background='#e2e8f0'" onmouseout="this.style.background='#f1f5f9'">&times;</button>
+        </div>
+        <div style="padding:20px 24px 24px;">
+            <div id="statusModalEntry" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:0.85rem;color:#334155;line-height:1.5;"></div>
+            <div id="statusModalWarn" style="display:none;align-items:flex-start;gap:9px;border-radius:10px;padding:11px 13px;margin-bottom:18px;font-size:0.8rem;line-height:1.45;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;margin-top:1px;"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                <span id="statusModalWarnText"></span>
+            </div>
+            <div style="margin-bottom:18px;">
+                <label id="statusModalRemarkLabel" style="display:block;font-size:0.75rem;font-weight:600;color:#374151;margin-bottom:6px;letter-spacing:0.04em;">REMARK (OPTIONAL)</label>
+                <textarea id="statusModalRemark" class="form-input" maxlength="1000" rows="2" placeholder="e.g. Bills checked, amount matches" style="resize:vertical;min-height:52px;" oninput="clearStatusError()"></textarea>
+                <p id="statusModalError" style="display:none;color:#dc2626;font-size:0.78rem;font-weight:600;margin-top:6px;">Please write the reason for rejecting this entry.</p>
+            </div>
+            <div style="display:flex;gap:10px;justify-content:flex-end;">
+                <button type="button" class="btn-ghost" onclick="closeStatusModal()" style="padding:10px 18px;">Cancel</button>
+                <button type="button" id="statusModalBtn" class="btn-primary" onclick="submitStatusChange()" style="padding:10px 20px;min-width:170px;"></button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Remark Modal -->
+<div id="remarkModalWrap" onclick="if(event.target===this) closeRemarkModal()" style="display:none;position:fixed;inset:0;z-index:500;background:rgba(0,0,0,0.3);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:20px;">
+    <div id="remarkModal" style="width:460px;max-width:100%;background:#fff;border-radius:18px;transition:transform 0.22s cubic-bezier(0.4,0,0.2,1),opacity 0.22s ease;transform:scale(0.95);opacity:0;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,0.12);">
+        <div style="padding:20px 24px 16px;border-bottom:1px solid #f1f5f9;display:flex;align-items:center;justify-content:space-between;">
+            <div>
+                <h2 style="font-size:1rem;font-weight:700;color:#0d3d21;">Admin Remark</h2>
+                <p id="remarkModalSub" style="font-size:0.78rem;color:#94a3b8;margin-top:2px;"></p>
+            </div>
+            <button type="button" onclick="closeRemarkModal()" style="width:32px;height:32px;border:none;background:#f1f5f9;border-radius:8px;cursor:pointer;font-size:1.1rem;color:#64748b;" onmouseover="this.style.background='#e2e8f0'" onmouseout="this.style.background='#f1f5f9'">&times;</button>
+        </div>
+        <div style="padding:20px 24px 24px;">
+            <div id="remarkModalEntry" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:0.85rem;color:#334155;line-height:1.5;"></div>
+            <label style="display:block;font-size:0.75rem;font-weight:600;color:#374151;margin-bottom:6px;letter-spacing:0.04em;">REMARK</label>
+            <textarea id="remarkText" class="form-input" rows="3" maxlength="1000" placeholder="e.g. Bills received and checked. Leave empty to clear." style="resize:vertical;min-height:70px;margin-bottom:6px;"></textarea>
+            <p style="font-size:0.74rem;color:#94a3b8;margin-bottom:18px;">The user sees this remark on their Bills and Payment page. The status does not change.</p>
+            <div style="display:flex;gap:10px;justify-content:flex-end;">
+                <button type="button" class="btn-ghost" onclick="closeRemarkModal()" style="padding:10px 18px;">Cancel</button>
+                <button type="button" id="remarkSaveBtn" class="btn-primary" onclick="saveRemark()" style="padding:10px 20px;min-width:140px;">Save Remark</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% include 'reimbursement_shared.html' %}
+<script>
+// ============ DATA ============
+const allPayments = {{ payments | tojson }};
+let filteredData = [...allPayments];
+
+const money = v => '₹' + (v || 0).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+function escapeHtml(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ============ INIT ============
+(function init() {
+    rbFillUserFilter('userFilter', allPayments);
+    applyFilters();
+})();
+
+function exportExcel() {
+    if (!filteredData.length) return showToast('No entries to export with these filters', 'error');
+    rbExport('/reimbursement/org-card/admin/export.xlsx', filteredData.map(p => p.id));
+}
+
+// ============ FILTERS / STATS ============
+function clearFilters() {
+    document.getElementById('searchInput').value = '';
+    document.getElementById('dateFrom').value = '';
+    document.getElementById('dateTo').value = '';
+    document.getElementById('companyFilter').value = 'all';
+    document.getElementById('statusFilter').value = 'all';
+    document.getElementById('billFilter').value = 'all';
+    document.getElementById('userFilter').value = 'all';
+    document.getElementById('billStatusFilter').value = 'all';
+    applyFilters();
+}
+
+function applyFilters() {
+    const q = document.getElementById('searchInput').value.toLowerCase();
+    const dFrom = document.getElementById('dateFrom').value;   // YYYY-MM-DD
+    const dTo = document.getElementById('dateTo').value;
+    const cFilter = document.getElementById('companyFilter').value;
+    const sFilter = document.getElementById('statusFilter').value;
+    const bFilter = document.getElementById('billFilter').value;
+    const uFilter = document.getElementById('userFilter').value;
+    const bsFilter = document.getElementById('billStatusFilter').value;
+
+    filteredData = allPayments.filter(p => {
+        if (uFilter !== 'all' && p.user_email !== uFilter) return false;
+        if (bsFilter !== 'all' && (p.bill_status || 'pending') !== bsFilter) return false;
+        if (cFilter !== 'all' && p.company !== cFilter) return false;
+        if (sFilter !== 'all' && p.status !== sFilter) return false;
+        if (bFilter === 'missing' && p.has_bill) return false;
+        if (bFilter === 'attached' && !p.has_bill) return false;
+        if (dFrom && p.payment_date_iso < dFrom) return false;
+        if (dTo && p.payment_date_iso > dTo) return false;
+        if (q) {
+            const hay = `${p.user_name} ${p.user_email} ${p.company} ${p.payment_for} ${p.paid_to} ${p.payment_date} ${p.status} ${p.admin_remark} ${p.user_remark} ${(p.bills || []).map(b => b.bill_filename).join(' ')}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        return true;
+    });
+    updateStats();
+    renderRows();
+}
+
+function updateStats() {
+    let pending = 0, completed = 0, rejected = 0, missing = 0, total = 0, doneAmt = 0;
+    filteredData.forEach(p => {
+        if (p.status === 'completed') { completed++; doneAmt += p.amount || 0; }
+        else if (p.status === 'rejected') rejected++;
+        else pending++;
+        if (!p.has_bill) missing++;
+        total += p.amount || 0;
+    });
+    document.getElementById('statDoneAmount').textContent = money(doneAmt);
+    document.getElementById('statWaiting').textContent = allPayments.filter(p => p.status === 'pending').length;
+    document.getElementById('statBillsToCheck').textContent =
+        allPayments.filter(p => (p.bill_status || 'pending') === 'pending' && p.has_bill).length;
+    document.getElementById('statTotal').textContent = filteredData.length;
+    document.getElementById('statPending').textContent = pending;
+    document.getElementById('statCompleted').textContent = completed;
+    document.getElementById('statRejected').textContent = rejected;
+    document.getElementById('statMissing').textContent = missing;
+    document.getElementById('statAmount').textContent = money(total);
+}
+
+function statusPill(status) { return rbStatusBadge(status); }
+
+function companyBadge(c) {
+    if (!c) return '<span style="color:#cbd5e1;">—</span>';
+    return `<span style="display:inline-block;padding:2px 8px;border-radius:6px;background:#f1f5f9;color:#334155;font-size:0.72rem;font-weight:700;letter-spacing:0.02em;">${escapeHtml(c)}</span>`;
+}
+
+function billCell(p) {
+    const bills = p.bills || [];
+    if (!bills.length) {
+        return `<span style="display:inline-flex;align-items:center;gap:4px;color:#dc2626;font-size:0.74rem;font-weight:600;">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>Missing</span>`;
+    }
+    return `<div style="display:flex;flex-wrap:wrap;min-width:300px;">` +
+        bills.map(b => rbBillChip(`/reimbursement/api/org-card/${p.id}/bill/${b.position}`, `Bill ${b.position}`, b.bill_filename)).join('') +
+        `</div>`;
+}
+
+// Both remarks, clearly labelled: the user's note (read only here) and the
+// admin remark (add / edit any time).
+function remarkCell(p) {
+    const user = `<div style="margin-bottom:6px;">
+            <div class="rb-remark-label" style="color:#15803d;">User remark</div>
+            ${p.user_remark
+                ? `<div class="rb-remark">${escapeHtml(p.user_remark)}</div>` +
+                  (p.user_remark_at ? `<div style="font-size:0.68rem;color:#94a3b8;margin-top:2px;">${rbEsc(p.user_remark_at)}</div>` : '')
+                : '<span style="color:#cbd5e1;font-size:0.76rem;">none</span>'}
+        </div>`;
+    const btn = `<button type="button" onclick="openRemarkModal(${p.id})" class="rb-mini-btn" style="color:#2563eb;" title="${p.admin_remark ? 'Edit remark' : 'Add remark'}">${p.admin_remark ? '✎ Edit' : '+ Add remark'}</button>`;
+    const admin = `<div>
+            <div class="rb-remark-label" style="color:#1d4ed8;">Admin remark</div>
+            ${p.admin_remark
+                ? `<div class="rb-remark">${escapeHtml(p.admin_remark)}</div>` +
+                  `<div style="font-size:0.68rem;color:#94a3b8;margin:2px 0;">${p.remark_by_name ? `by <b style="color:#475569;">${escapeHtml(p.remark_by_name)}</b>${p.admin_remark_at ? ' · ' : ''}` : ''}${rbEsc(p.admin_remark_at || '')}</div>`
+                : ''}
+            ${btn}
+        </div>`;
+    return user + admin;
+}
+
+function renderRows() {
+    const body = document.getElementById('paymentsBody');
+    const empty = document.getElementById('emptyState');
+    if (!filteredData.length) {
+        body.innerHTML = '';
+        empty.style.display = 'block';
+        return;
+    }
+    empty.style.display = 'none';
+    body.innerHTML = filteredData.map((p, i) => `
+        <tr data-status="${p.status}">
+            <td style="color:#94a3b8;font-weight:500;">${i + 1}</td>
+            <td>
+                <div style="font-weight:600;color:#0d3d21;font-size:0.85rem;">${escapeHtml(p.user_name)}</div>
+                <div style="font-size:0.72rem;color:#94a3b8;">${escapeHtml(p.user_email)}</div>
+            </td>
+            <td>${companyBadge(p.company)}</td>
+            <td style="color:#475569;font-size:0.82rem;">
+                <div style="white-space:nowrap;">${p.payment_date}</div>
+                <div style="font-size:0.7rem;color:#94a3b8;margin-top:2px;" title="When the user logged this entry">logged ${p.created_at}</div>
+            </td>
+            <td style="font-weight:600;color:#0d3d21;">${escapeHtml(p.payment_for)}</td>
+            <td style="color:#334155;">${p.paid_to ? escapeHtml(p.paid_to) : '<span style="color:#cbd5e1;">—</span>'}</td>
+            <td style="text-align:right;font-weight:700;color:#0d3d21;white-space:nowrap;">${money(p.amount)}</td>
+            <td class="oc-bills-col">${billCell(p)}</td>
+            <td class="oc-bills-col"><div style="min-width:170px;">${rbOrgCardBills(p, true)}</div></td>
+            <td class="oc-bills-col" style="text-align:center;white-space:nowrap;">${billsActionCell(p)}</td>
+            <td class="oc-pay-col"><div style="min-width:170px;">${rbOrgCardStatus(p, true)}</div></td>
+            <td class="oc-pay-col" style="text-align:center;white-space:nowrap;">${paymentActionCell(p)}</td>
+            <td><div style="min-width:230px;">${remarkCell(p)}</div></td>
+            <td style="text-align:center;white-space:nowrap;" class="oc-sticky">${historyCell(p)}</td>
+        </tr>
+    `).join('');
+}
+
+// Two independent action columns - BILLS ACTION (verify / reject the bills)
+// and PAYMENT ACTION (complete / reject the payment) - plus a History column.
+// Same buttons and popups as before; only the layout changed.
+function actionBtnStyle() { return 'padding:5px 10px;font-size:0.74rem;'; }   // a function: the table is drawn before later top-level consts exist
+
+function paymentActionCell(p) {
+    const ACT_BTN = actionBtnStyle();
+    return p.status === 'pending'
+        ? `<div style="display:flex;gap:4px;">
+            <button type="button" onclick="openStatusModal(${p.id}, 'completed')" class="btn-ghost" style="${ACT_BTN}color:#15803d;border-color:#bbf7d0;background:#f0fdf4;" title="Mark this payment completed">✓ Mark Complete</button>
+            <button type="button" onclick="openStatusModal(${p.id}, 'rejected')" class="btn-ghost" style="${ACT_BTN}color:#b91c1c;border-color:#fecaca;background:#fef2f2;" title="Reject this payment (a reason is required)">✕ Reject</button>
+           </div>`
+        : `<button type="button" onclick="openStatusModal(${p.id}, 'pending')" class="btn-ghost" style="${ACT_BTN}color:#b45309;border-color:#fde68a;background:#fffbeb;" title="Change the payment from ${p.status === 'rejected' ? 'Rejected' : 'Completed'} back to Pending">↺ Mark Pending</button>`;
+}
+
+function billsActionCell(p) {
+    const ACT_BTN = actionBtnStyle();
+    const bst = p.bill_status || 'pending';
+    return bst === 'pending'
+        ? `<div style="display:flex;gap:4px;">
+            <button type="button" onclick="openStatusModal(${p.id}, 'verified', 'bills')" class="btn-ghost" style="${ACT_BTN}color:#15803d;border-color:#bbf7d0;background:#f0fdf4;" title="${p.has_bill ? 'Bills are correct' : 'No bill attached yet'}">✓ Verify Bills</button>
+            <button type="button" onclick="openStatusModal(${p.id}, 'rejected', 'bills')" class="btn-ghost" style="${ACT_BTN}color:#b91c1c;border-color:#fecaca;background:#fef2f2;" title="Bills are wrong (a reason is required)">✕ Reject Bills</button>
+           </div>`
+        : `<button type="button" onclick="openStatusModal(${p.id}, 'pending', 'bills')" class="btn-ghost" style="${ACT_BTN}color:#b45309;border-color:#fde68a;background:#fffbeb;" title="Change the bills from ${bst === 'rejected' ? 'Rejected' : 'Verified'} back to Pending">↺ Mark Bills Pending</button>`;
+}
+
+function historyCell(p) {
+    return `<button type="button" class="rb-icon-btn" onclick="rbOpenHistory('org_card', ${p.id}, ${rbEsc(JSON.stringify(p.user_name + ' · ' + p.payment_for))})" title="Who changed the payment / bills status, and when">History</button>`;
+}
+
+// ============ STATUS CHANGE (confirm modal) ============
+// Every change goes through the same modal: pending -> completed,
+// pending -> rejected (reason REQUIRED) and completed / rejected -> pending
+// (reopen). Nothing is submitted until the admin confirms.
+// The same modal also handles the BILLS check (kind = 'bills'):
+// pending -> verified (needs a bill), pending -> rejected (reason REQUIRED),
+// verified / rejected -> pending. Payment and bills never change each other.
+let statusTarget = null;   // { id, status, kind }
+
+function openStatusModal(id, newStatus, kind) {
+    const p = allPayments.find(x => x.id === id);
+    if (!p) return;
+    if (kind === 'bills') return openBillsModal(p, newStatus);
+    statusTarget = { id, status: newStatus, kind: 'payment' };
+    const toComplete = newStatus === 'completed';
+    const toReject = newStatus === 'rejected';
+    clearStatusError();
+    document.getElementById('statusModalError').textContent = 'Please write the reason for rejecting this entry.';
+
+    document.getElementById('statusModalTitle').textContent =
+        toComplete ? 'Mark as Completed' : toReject ? 'Reject this entry' : 'Mark as Pending';
+    document.getElementById('statusModalRemarkLabel').innerHTML = toReject
+        ? 'REASON <span style="color:#dc2626;">* (REQUIRED - the user sees it)</span>'
+        : 'REMARK (OPTIONAL)';
+    document.getElementById('statusModalRemark').placeholder = toReject
+        ? 'e.g. Bill does not match the amount / personal expense'
+        : 'e.g. Bills checked, amount matches';
+    document.getElementById('statusModalSub').textContent = `${p.user_name} · ${p.company || '—'} · ${p.payment_date}`;
+    document.getElementById('statusModalEntry').innerHTML =
+        `<div style="font-weight:600;color:#0d3d21;">${escapeHtml(p.payment_for)}${p.paid_to ? ` <span style="font-weight:400;color:#64748b;">→ ${escapeHtml(p.paid_to)}</span>` : ''}</div>` +
+        `<div>${money(p.amount)} &nbsp;·&nbsp; Bills: ${p.has_bill ? `<span style="color:#15803d;font-weight:600;">${p.bills.length} attached</span>` : '<span style="color:#dc2626;font-weight:600;">missing</span>'}</div>` +
+        (p.status !== 'pending' && p.status_text ? `<div style="color:#64748b;font-size:0.78rem;">${escapeHtml(p.status_text)}${p.decided_by ? ` by ${escapeHtml(p.decided_by)}` : ''}</div>` : '');
+
+    const warn = document.getElementById('statusModalWarn');
+    const warnText = document.getElementById('statusModalWarnText');
+    const was = p.status === 'rejected' ? 'Rejected' : 'Completed';
+    const warning = toReject
+        ? 'The user will see your reason in red and get an e-mail. A rejected entry is locked: the user cannot change its bills, but can delete it and log a new one.'
+        : !toComplete
+        ? `This entry is currently ${was}. Changing it back to Pending lets the user change the bills or delete the entry, and clears the decision date. Confirm to proceed.`
+        : [!p.has_bill ? 'No bill has been attached yet. The user can still attach bills after completion, but will not be able to change them.' : '',
+           (p.bill_status || 'pending') !== 'verified' ? `The bills are not verified yet (Bills: ${(p.bill_status || 'pending').replace(/^./, c => c.toUpperCase())}). You can still complete the payment.` : '']
+            .filter(Boolean).join(' ');
+    warnText.textContent = warning;
+    warn.style.display = warning ? 'flex' : 'none';
+    warn.style.background = toReject ? '#fef2f2' : '#fffbeb';
+    warn.style.border = toReject ? '1px solid #fecaca' : '1px solid #fde68a';
+    warn.style.color = toReject ? '#991b1b' : '#92400e';
+    document.getElementById('statusModalRemark').value = p.admin_remark || '';
+
+    const btn = document.getElementById('statusModalBtn');
+    btn.disabled = false;
+    btn.textContent = toComplete ? '✓ Confirm & Complete' : toReject ? '✕ Confirm & Reject' : '↺ Confirm & Mark Pending';
+    btn.style.background = toComplete ? '' : toReject ? 'linear-gradient(135deg,#ef4444,#b91c1c)' : 'linear-gradient(135deg,#f59e0b,#d97706)';
+
+    const wrap = document.getElementById('statusModalWrap');
+    const modal = document.getElementById('statusModal');
+    wrap.style.display = 'flex';
+    requestAnimationFrame(() => { modal.style.transform = 'scale(1)'; modal.style.opacity = '1'; });
+}
+
+function closeStatusModal() {
+    const wrap = document.getElementById('statusModalWrap');
+    const modal = document.getElementById('statusModal');
+    modal.style.transform = 'scale(0.95)';
+    modal.style.opacity = '0';
+    setTimeout(() => { wrap.style.display = 'none'; statusTarget = null; }, 220);
+}
+
+function openBillsModal(p, newStatus) {
+    const toVerify = newStatus === 'verified';
+    const toReject = newStatus === 'rejected';
+    if (toVerify && !p.has_bill) {
+        showToast('This entry has no bill yet — there is nothing to verify.', 'error');
+        return;
+    }
+    statusTarget = { id: p.id, status: newStatus, kind: 'bills' };
+    clearStatusError();
+    document.getElementById('statusModalError').textContent = 'Please write the reason for rejecting the bills.';
+    document.getElementById('statusModalTitle').textContent =
+        toVerify ? 'Verify the bills' : toReject ? 'Reject the bills' : 'Mark bills as Pending';
+    document.getElementById('statusModalSub').textContent = `${p.user_name} · ${p.company || '—'} · ${p.payment_date}`;
+    document.getElementById('statusModalRemarkLabel').innerHTML = toReject
+        ? 'REASON <span style="color:#dc2626;">* (REQUIRED - the user sees it)</span>'
+        : 'REMARK (OPTIONAL)';
+    const box = document.getElementById('statusModalRemark');
+    box.placeholder = toReject ? 'e.g. Bill 2 is for a different amount / bill is unreadable' : 'e.g. All 3 bills match the amount';
+    box.value = '';
+    document.getElementById('statusModalEntry').innerHTML =
+        `<div style="font-weight:600;color:#0d3d21;">${escapeHtml(p.payment_for)}${p.paid_to ? ` <span style="font-weight:400;color:#64748b;">→ ${escapeHtml(p.paid_to)}</span>` : ''}</div>` +
+        `<div>${money(p.amount)} &nbsp;·&nbsp; Bills: ${p.has_bill ? `<span style="color:#15803d;font-weight:600;">${p.bills.length} attached</span>` : '<span style="color:#dc2626;font-weight:600;">missing</span>'} &nbsp;·&nbsp; Bills now: ${rbStatusBadge(p.bill_status || 'pending')}</div>` +
+        `<div style="margin-top:6px;">${(p.bills || []).map(b => rbBillChip(`/reimbursement/api/org-card/${p.id}/bill/${b.position}`, `Bill ${b.position}`, b.bill_filename)).join('')}</div>`;
+    const was = (p.bill_status || 'pending') === 'rejected' ? 'Rejected' : 'Verified';
+    const warning = toReject
+        ? 'The user will see your reason in red and get an e-mail. They can then remove / add bills; adding a bill sets the bills back to Pending. The payment status does not change.'
+        : !toVerify
+        ? `The bills are currently ${was}. Changing them back to Pending lets you check them again${was === 'Verified' ? ' and lets the user change them (if the payment is still pending)' : ''}. Confirm to proceed.`
+        : 'Once verified, the user can no longer remove or add bills. The payment status does not change.';
+    const warn = document.getElementById('statusModalWarn');
+    document.getElementById('statusModalWarnText').textContent = warning;
+    warn.style.display = 'flex';
+    warn.style.background = toReject ? '#fef2f2' : toVerify ? '#f0fdf4' : '#fffbeb';
+    warn.style.border = toReject ? '1px solid #fecaca' : toVerify ? '1px solid #bbf7d0' : '1px solid #fde68a';
+    warn.style.color = toReject ? '#991b1b' : toVerify ? '#166534' : '#92400e';
+    const btn = document.getElementById('statusModalBtn');
+    btn.disabled = false;
+    btn.textContent = toVerify ? '✓ Confirm & Verify Bills' : toReject ? '✕ Confirm & Reject Bills' : '↺ Confirm & Mark Bills Pending';
+    btn.style.background = toVerify ? '' : toReject ? 'linear-gradient(135deg,#ef4444,#b91c1c)' : 'linear-gradient(135deg,#f59e0b,#d97706)';
+    const wrap = document.getElementById('statusModalWrap');
+    const modal = document.getElementById('statusModal');
+    wrap.style.display = 'flex';
+    requestAnimationFrame(() => { modal.style.transform = 'scale(1)'; modal.style.opacity = '1'; });
+}
+
+function clearStatusError() {
+    document.getElementById('statusModalError').style.display = 'none';
+    document.getElementById('statusModalRemark').style.borderColor = '';
+}
+
+async function submitStatusChange() {
+    if (!statusTarget) return;
+    const { id, status, kind } = statusTarget;
+    const remarkBox = document.getElementById('statusModalRemark');
+    if (status === 'rejected' && !remarkBox.value.trim()) {
+        document.getElementById('statusModalError').style.display = 'block';
+        remarkBox.style.borderColor = '#dc2626';
+        remarkBox.focus();
+        return;
+    }
+    const btn = document.getElementById('statusModalBtn');
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="loader"></span> Updating...';
+    try {
+        const url = kind === 'bills' ? `/reimbursement/api/org-card/${id}/bill-status` : `/reimbursement/api/org-card/${id}/status`;
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status, remark: document.getElementById('statusModalRemark').value.trim() })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to update');
+        const idx = allPayments.findIndex(x => x.id === id);
+        if (idx >= 0) allPayments[idx] = data.payment;
+        applyFilters();
+        closeStatusModal();
+        showToast(data.message);
+    } catch (e) {
+        showToast(e.message, 'error');
+        btn.disabled = false;
+        btn.textContent = label;
+    }
+}
+
+// ============ ADMIN REMARK (status unchanged) ============
+let remarkTargetId = null;
+
+function openRemarkModal(id) {
+    const p = allPayments.find(x => x.id === id);
+    if (!p) return;
+    remarkTargetId = id;
+    document.getElementById('remarkModalSub').textContent = `${p.user_name} · ${p.company || '—'} · ${p.payment_date}`;
+    document.getElementById('remarkModalEntry').innerHTML =
+        `<div style="font-weight:600;color:#0d3d21;">${escapeHtml(p.payment_for)}${p.paid_to ? ` <span style="font-weight:400;color:#64748b;">→ ${escapeHtml(p.paid_to)}</span>` : ''}</div>` +
+        `<div>${money(p.amount)} &nbsp;·&nbsp; ${statusPill(p.status)} &nbsp;·&nbsp; Bills: ${(p.bills || []).length}</div>` +
+        (p.admin_remark && p.remark_by_name ? `<div style="color:#64748b;font-size:0.78rem;">Current remark by ${escapeHtml(p.remark_by_name)}${p.admin_remark_at ? ` on ${p.admin_remark_at}` : ''}</div>` : '');
+    document.getElementById('remarkText').value = p.admin_remark || '';
+    const btn = document.getElementById('remarkSaveBtn');
+    btn.disabled = false; btn.textContent = 'Save Remark';
+    const wrap = document.getElementById('remarkModalWrap');
+    const modal = document.getElementById('remarkModal');
+    wrap.style.display = 'flex';
+    requestAnimationFrame(() => { modal.style.transform = 'scale(1)'; modal.style.opacity = '1'; });
+    setTimeout(() => document.getElementById('remarkText').focus(), 50);
+}
+
+function closeRemarkModal() {
+    const wrap = document.getElementById('remarkModalWrap');
+    const modal = document.getElementById('remarkModal');
+    modal.style.transform = 'scale(0.95)';
+    modal.style.opacity = '0';
+    setTimeout(() => { wrap.style.display = 'none'; remarkTargetId = null; }, 220);
+}
+
+async function saveRemark() {
+    if (!remarkTargetId) return;
+    const id = remarkTargetId;
+    const btn = document.getElementById('remarkSaveBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="loader"></span> Saving...';
+    try {
+        const res = await fetch(`/reimbursement/api/org-card/${id}/remark`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ remark: document.getElementById('remarkText').value.trim() })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to save remark');
+        const idx = allPayments.findIndex(x => x.id === id);
+        if (idx >= 0) allPayments[idx] = data.payment;
+        applyFilters();
+        closeRemarkModal();
+        showToast(data.message);
+    } catch (e) {
+        showToast(e.message, 'error');
+        btn.disabled = false;
+        btn.textContent = 'Save Remark';
+    }
+}
+</script>
+
+{% endblock %}

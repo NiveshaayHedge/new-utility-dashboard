@@ -1,0 +1,521 @@
+{% extends "base.html" %}
+{% block title %}Bills and Payment{% endblock %}
+
+{% block content %}
+<style>
+/* Keep the actions column on screen when the table is wider than the viewport. */
+.data-table th.oc-sticky, .data-table td.oc-sticky {
+    position: sticky; right: 0; z-index: 1; background: #fff;
+    box-shadow: -8px 0 8px -8px rgba(15, 23, 42, 0.18);
+}
+.data-table th.oc-sticky { background: #f4f7f4; z-index: 2; }
+.data-table tr:hover td.oc-sticky { background: #f7faf7; }
+</style>
+
+<!-- Page Header -->
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:28px;">
+    <div>
+        <h1 style="font-size:1.6rem;font-weight:700;color:#0d3d21;letter-spacing:-0.03em;">
+            Bills and Payment
+        </h1>
+        <p style="color:#64748b;font-size:0.875rem;margin-top:3px;">
+            Log every payment you make on the organisation's card. Attach up to 5 bills now or later — admin checks them, adds a remark and marks the entry complete.
+        </p>
+    </div>
+</div>
+
+{% set active_tab = 'org_card' %}
+{% include 'reimbursement_tabs.html' %}
+
+<!-- Log a payment -->
+<div class="card" style="padding:24px;margin-bottom:20px;">
+    <div style="margin-bottom:16px;">
+        <h2 style="font-size:1rem;font-weight:700;color:#0d3d21;">Log a Card Payment</h2>
+        <p style="font-size:0.78rem;color:#94a3b8;margin-top:2px;">Pick the company whose card was used, say what it was for and who was paid. Bills are optional here — attach up to {{ max_bills }} now or later from the table below (once admin marks an entry complete or rejects it, its bills can't be changed).</p>
+    </div>
+
+    <div style="display:grid;grid-template-columns:140px 150px 130px minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:end;margin-bottom:14px;">
+        <div>
+            <label style="display:block;font-size:0.72rem;font-weight:600;color:#374151;margin-bottom:5px;">COMPANY <span style="color:#dc2626;">*</span></label>
+            <select id="payCompany" class="form-input" data-no-search="true" style="padding:8px 10px;font-size:0.85rem;">
+                <option value="">Select company</option>
+                {% for c in companies %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+            </select>
+        </div>
+        <div>
+            <label style="display:block;font-size:0.72rem;font-weight:600;color:#374151;margin-bottom:5px;">DATE <span style="color:#dc2626;">*</span></label>
+            <input type="date" id="payDate" class="form-input" style="padding:8px 10px;font-size:0.85rem;">
+        </div>
+        <div>
+            <label style="display:block;font-size:0.72rem;font-weight:600;color:#374151;margin-bottom:5px;">AMOUNT (₹) <span style="color:#dc2626;">*</span></label>
+            <input type="number" id="payAmount" class="form-input" style="padding:8px 10px;font-size:0.85rem;text-align:right;" placeholder="0.00" step="0.01" min="0">
+        </div>
+        <div>
+            <label style="display:block;font-size:0.72rem;font-weight:600;color:#374151;margin-bottom:5px;">PAYMENT FOR <span style="color:#dc2626;">*</span></label>
+            <input type="text" id="payFor" class="form-input" style="padding:8px 10px;font-size:0.85rem;" placeholder="e.g. Claude subscription, Zoom renewal, IRCTC ticket">
+        </div>
+        <div>
+            <label style="display:block;font-size:0.72rem;font-weight:600;color:#374151;margin-bottom:5px;">PAID TO <span style="color:#dc2626;">*</span></label>
+            <input type="text" id="payTo" class="form-input" style="padding:8px 10px;font-size:0.85rem;" placeholder="Who received the money, e.g. Anthropic, Zoom, IRCTC" maxlength="200">
+        </div>
+    </div>
+
+    <div>
+        <label style="display:block;font-size:0.72rem;font-weight:600;color:#374151;margin-bottom:5px;">BILLS / SCREENSHOTS <span style="color:#94a3b8;font-weight:500;">(optional · up to {{ max_bills }}, kept in the order shown)</span></label>
+        <div id="dropZone" class="drop-zone" style="display:inline-flex;align-items:center;gap:8px;width:auto;text-align:left;padding:8px 14px;cursor:pointer;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1f7a42" stroke-width="2"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+            <span id="dropLabel" style="font-size:0.83rem;color:#1f7a42;font-weight:600;">Attach bills</span>
+            <span style="font-size:0.74rem;color:#94a3b8;font-weight:400;">image / PDF · max {{ max_bills }}</span>
+        </div>
+        <input type="file" id="billInput" style="display:none;" accept=".pdf,image/*" multiple>
+        <div id="fileList" style="display:flex;flex-direction:column;gap:6px;margin-top:8px;"></div>
+    </div>
+
+    <div style="display:flex;justify-content:flex-end;margin-top:16px;">
+        <button type="button" id="saveBtn" onclick="saveEntry()" class="btn-primary" style="padding:10px 24px;font-size:0.85rem;display:inline-flex;align-items:center;gap:6px;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Save Entry
+        </button>
+    </div>
+</div>
+
+<!-- Search & Filters -->
+<div style="background:#fff;border-radius:12px;padding:16px;margin-bottom:20px;box-shadow:0 1px 3px rgba(0,0,0,0.05);display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;">
+    <div style="flex:1;min-width:200px;">
+        <label style="display:block;font-size:0.75rem;font-weight:600;color:#475569;margin-bottom:6px;">SEARCH</label>
+        <input type="text" id="searchInput" placeholder="Search by payment for, paid to, company, date..." style="width:100%;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;outline:none;" oninput="applyFilters()">
+    </div>
+    <div>
+        <label style="display:block;font-size:0.75rem;font-weight:600;color:#475569;margin-bottom:6px;">COMPANY</label>
+        <select id="companyFilter" style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;outline:none;color:#334155;background:#fff;width:130px;" onchange="applyFilters()">
+            <option value="all">All</option>
+            {% for c in companies %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+        </select>
+    </div>
+    <div>
+        <label style="display:block;font-size:0.75rem;font-weight:600;color:#475569;margin-bottom:6px;">STATUS</label>
+        <select id="statusFilter" style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;outline:none;color:#334155;background:#fff;width:130px;" onchange="applyFilters()">
+            <option value="all">All</option>
+            <option value="pending">Pending</option>
+            <option value="completed">Completed</option>
+            <option value="rejected">Rejected</option>
+        </select>
+    </div>
+    <div>
+        <label style="display:block;font-size:0.75rem;font-weight:600;color:#475569;margin-bottom:6px;">BILLS STATUS</label>
+        <select id="billStatusFilter" style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;outline:none;color:#334155;background:#fff;width:130px;" onchange="applyFilters()">
+            <option value="all">All</option>
+            <option value="pending">Pending</option>
+            <option value="verified">Verified</option>
+            <option value="rejected">Rejected</option>
+        </select>
+    </div>
+    <div>
+        <label style="display:block;font-size:0.75rem;font-weight:600;color:#475569;margin-bottom:6px;">BILL</label>
+        <select id="billFilter" style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;outline:none;color:#334155;background:#fff;width:130px;" onchange="applyFilters()">
+            <option value="all">All</option>
+            <option value="missing">Missing</option>
+            <option value="attached">Attached</option>
+        </select>
+    </div>
+    <button onclick="clearFilters()" class="btn-ghost" style="padding:9px 16px;">Clear</button>
+</div>
+
+<!-- Summary Stats -->
+<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));gap:12px;margin-bottom:24px;">
+    <div class="card stat-card dkgreen" style="padding:16px;text-align:center;">
+        <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">TOTAL ENTRIES</p>
+        <p style="font-size:1.6rem;font-weight:700;color:#0d3d21;" id="statTotal">0</p>
+    </div>
+    <div class="card stat-card" style="padding:16px;text-align:center;position:relative;overflow:hidden;">
+        <div style="position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#f59e0b,#fbbf24);border-radius:14px 14px 0 0;"></div>
+        <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">PENDING</p>
+        <p style="font-size:1.6rem;font-weight:700;color:#d97706;" id="statPending">0</p>
+    </div>
+    <div class="card stat-card green" style="padding:16px;text-align:center;">
+        <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">COMPLETED</p>
+        <p style="font-size:1.6rem;font-weight:700;color:#16a34a;" id="statCompleted">0</p>
+    </div>
+    <div class="card stat-card red" style="padding:16px;text-align:center;">
+        <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">REJECTED</p>
+        <p style="font-size:1.6rem;font-weight:700;color:#dc2626;" id="statRejected">0</p>
+    </div>
+    <div class="card stat-card red" style="padding:16px;text-align:center;">
+        <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">BILL MISSING</p>
+        <p style="font-size:1.6rem;font-weight:700;color:#dc2626;" id="statMissing">0</p>
+    </div>
+    <div class="card stat-card green" style="padding:16px;text-align:center;">
+        <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">COMPLETED AMOUNT</p>
+        <p style="font-size:1.3rem;font-weight:700;color:#15803d;" id="statDoneAmount">₹0</p>
+    </div>
+    <div class="card stat-card blue" style="padding:16px;text-align:center;">
+        <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">TOTAL AMOUNT</p>
+        <p style="font-size:1.3rem;font-weight:700;color:#1d4ed8;" id="statAmount">₹0</p>
+    </div>
+</div>
+
+<!-- Payments Table -->
+<div class="card" style="overflow:hidden;">
+    <div style="overflow-x:auto;">
+        <table class="data-table" style="width:100%;border-collapse:collapse;">
+            <thead>
+                <tr>
+                    <th style="text-align:left;">#</th>
+                    <th style="text-align:left;">Date</th>
+                    <th style="text-align:left;">Company</th>
+                    <th style="text-align:left;">Payment For</th>
+                    <th style="text-align:left;">Paid To</th>
+                    <th style="text-align:right;">Amount</th>
+                    <th style="text-align:left;">Bills</th>
+                    <th style="text-align:left;">Status</th>
+                    <th style="text-align:left;">Remarks</th>
+                    <th style="text-align:left;">Logged On</th>
+                    <th style="text-align:center;" class="oc-sticky"></th>
+                </tr>
+            </thead>
+            <tbody id="paymentsBody"></tbody>
+        </table>
+    </div>
+    <div id="emptyState" style="display:none;padding:60px 20px;text-align:center;">
+        <div style="width:56px;height:56px;background:linear-gradient(135deg,#f0fdf4,#dcfce7);border-radius:14px;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1f7a42" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+        </div>
+        <p style="font-size:0.95rem;font-weight:600;color:#475569;margin-bottom:4px;">No card payments found</p>
+        <p style="font-size:0.82rem;color:#94a3b8;">Log a payment above to start tracking it.</p>
+    </div>
+</div>
+
+<!-- Hidden picker used by the per-row "Attach bill" / "Replace" actions -->
+<input type="file" id="attachInput" style="display:none;" accept=".pdf,image/*" multiple>
+
+{% include 'reimbursement_shared.html' %}
+<script>
+// ============ DATA ============
+const allPayments = {{ payments | tojson }};
+const MAX_BILLS = {{ max_bills }};
+const ALLOWED_EXT = ['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'];
+let filteredData = [...allPayments];
+
+const money = v => '₹' + (v || 0).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+function escapeHtml(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ============ INIT ============
+(function init() {
+    const d = new Date(), pad = n => String(n).padStart(2, '0');
+    document.getElementById('payDate').value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    applyFilters();
+})();
+
+// ============ FILTERS / STATS ============
+function clearFilters() {
+    document.getElementById('searchInput').value = '';
+    document.getElementById('companyFilter').value = 'all';
+    document.getElementById('statusFilter').value = 'all';
+    document.getElementById('billFilter').value = 'all';
+    document.getElementById('billStatusFilter').value = 'all';
+    applyFilters();
+}
+
+function applyFilters() {
+    const q = document.getElementById('searchInput').value.toLowerCase();
+    const cFilter = document.getElementById('companyFilter').value;
+    const sFilter = document.getElementById('statusFilter').value;
+    const bFilter = document.getElementById('billFilter').value;
+    const bsFilter = document.getElementById('billStatusFilter').value;
+
+    filteredData = allPayments.filter(p => {
+        if (bsFilter !== 'all' && (p.bill_status || 'pending') !== bsFilter) return false;
+        if (cFilter !== 'all' && p.company !== cFilter) return false;
+        if (sFilter !== 'all' && p.status !== sFilter) return false;
+        if (bFilter === 'missing' && p.has_bill) return false;
+        if (bFilter === 'attached' && !p.has_bill) return false;
+        if (q) {
+            const hay = `${p.company} ${p.payment_for} ${p.paid_to} ${p.payment_date} ${p.status} ${p.admin_remark} ${p.user_remark} ${(p.bills || []).map(b => b.bill_filename).join(' ')}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        return true;
+    });
+    updateStats();
+    renderRows();
+}
+
+function updateStats() {
+    let pending = 0, completed = 0, rejected = 0, missing = 0, total = 0, doneAmt = 0;
+    filteredData.forEach(p => {
+        if (p.status === 'completed') { completed++; doneAmt += p.amount || 0; }
+        else if (p.status === 'rejected') rejected++;
+        else pending++;
+        if (!p.has_bill) missing++;
+        total += p.amount || 0;
+    });
+    document.getElementById('statDoneAmount').textContent = money(doneAmt);
+    document.getElementById('statTotal').textContent = filteredData.length;
+    document.getElementById('statPending').textContent = pending;
+    document.getElementById('statCompleted').textContent = completed;
+    document.getElementById('statRejected').textContent = rejected;
+    document.getElementById('statMissing').textContent = missing;
+    document.getElementById('statAmount').textContent = money(total);
+}
+
+function statusPill(status) { return rbStatusBadge(status); }
+
+function statusCell(p) { return rbOrgCardStatus(p) + rbOrgCardBills(p); }
+
+function companyBadge(c) {
+    if (!c) return '<span style="color:#cbd5e1;">—</span>';
+    return `<span style="display:inline-block;padding:2px 8px;border-radius:6px;background:#f1f5f9;color:#334155;font-size:0.72rem;font-weight:700;letter-spacing:0.02em;">${escapeHtml(c)}</span>`;
+}
+
+function billCell(p) {
+    const bills = p.bills || [];
+    // Payment rule first (it wins): only a pending payment lets the user change
+    // bills; a completed payment may still get bills while it has none; a
+    // rejected payment is locked. Bill rule: verified bills are locked.
+    const billsOpen = (p.bill_status || 'pending') !== 'verified';
+    const pending = p.status === 'pending' && billsOpen;
+    const links = bills.map(b => rbBillChip(`/reimbursement/api/org-card/${p.id}/bill/${b.position}`,
+        `Bill ${b.position}`, b.bill_filename, pending ? `removeBill(${p.id}, ${b.position})` : null)).join('');
+    const canAdd = bills.length < MAX_BILLS && billsOpen && (pending || (p.status === 'completed' && bills.length === 0));
+    const add = canAdd
+        ? (bills.length
+            ? `<button type="button" onclick="attachBill(${p.id})" style="background:none;border:none;cursor:pointer;color:#94a3b8;font-size:0.72rem;font-weight:600;padding:0 4px;" title="Add more bills">+ Add</button>`
+            : `<button type="button" onclick="attachBill(${p.id})" class="btn-ghost" style="padding:4px 10px;font-size:0.74rem;color:#b45309;border-color:#fde68a;background:#fffbeb;">Attach bills</button>`)
+        : '';
+    return `<div style="display:flex;flex-wrap:wrap;align-items:center;min-width:300px;">${links}${add}</div>`;
+}
+
+// Two clearly labelled boxes: the user's own remark (editable any time) and
+// the admin's remark (read only here).
+function remarkCell(p) {
+    const mine = `<div style="margin-bottom:6px;">
+            <div class="rb-remark-label" style="color:#15803d;">Your remark</div>
+            ${p.user_remark ? `<div class="rb-remark">${escapeHtml(p.user_remark)}</div>` : ''}
+            <button type="button" class="rb-mini-btn" style="color:#2563eb;" onclick="editMyRemark(${p.id})">${p.user_remark ? '✎ Edit' : '+ Add your remark'}</button>
+        </div>`;
+    const admin = `<div>
+            <div class="rb-remark-label" style="color:#1d4ed8;">Admin remark</div>
+            ${p.admin_remark
+                ? `<div class="rb-remark">${escapeHtml(p.admin_remark)}</div>` +
+                  (p.admin_remark_at ? `<div style="font-size:0.68rem;color:#94a3b8;margin-top:2px;">${rbEsc(p.admin_remark_at)}</div>` : '')
+                : '<span style="color:#cbd5e1;font-size:0.76rem;">none yet</span>'}
+        </div>`;
+    return mine + admin;
+}
+
+function editMyRemark(id) {
+    const p = allPayments.find(x => x.id === id);
+    if (!p) return;
+    rbOpenText({
+        title: p.user_remark ? 'Edit your remark' : 'Add your remark',
+        sub: `${p.payment_for} · ${money(p.amount)} · ${p.payment_date}`,
+        value: p.user_remark,
+        placeholder: 'e.g. 2 more bills will come next week',
+        hint: 'Accounts sees this. Leave empty to clear.',
+        onSave: async (text) => {
+            const res = await fetch(`/reimbursement/api/org-card/${id}/user-remark`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ remark: text }) });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Could not save your remark');
+            const idx = allPayments.findIndex(x => x.id === id);
+            if (idx >= 0) allPayments[idx] = data.payment;
+            applyFilters();
+            showToast('✓ ' + data.message);
+        },
+    });
+}
+
+function renderRows() {
+    const body = document.getElementById('paymentsBody');
+    const empty = document.getElementById('emptyState');
+    if (!filteredData.length) {
+        body.innerHTML = '';
+        empty.style.display = 'block';
+        return;
+    }
+    empty.style.display = 'none';
+    body.innerHTML = filteredData.map((p, i) => `
+        <tr data-status="${p.status}">
+            <td style="color:#94a3b8;font-weight:500;">${i + 1}</td>
+            <td style="color:#475569;font-size:0.82rem;white-space:nowrap;">${p.payment_date}</td>
+            <td>${companyBadge(p.company)}</td>
+            <td style="font-weight:600;color:#0d3d21;">${escapeHtml(p.payment_for)}</td>
+            <td style="color:#334155;">${p.paid_to ? escapeHtml(p.paid_to) : '<span style="color:#cbd5e1;">—</span>'}</td>
+            <td style="text-align:right;font-weight:700;color:#0d3d21;white-space:nowrap;">${money(p.amount)}</td>
+            <td>${billCell(p)}</td>
+            <td><div style="min-width:200px;">${statusCell(p)}</div></td>
+            <td><div style="min-width:230px;">${remarkCell(p)}</div></td>
+            <td style="color:#64748b;font-size:0.82rem;white-space:nowrap;">${p.created_at}</td>
+            <td style="text-align:center;" class="oc-sticky">
+                ${(p.status === 'pending' || p.status === 'rejected') ? `
+                <button type="button" onclick="deleteEntry(${p.id})" style="background:none;border:none;cursor:pointer;color:#dc2626;padding:4px;" title="Remove entry">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>` : ''}
+            </td>
+        </tr>
+    `).join('');
+}
+
+// ============ BILL FILES (new entry form, up to MAX_BILLS, in order) ============
+const dropZone = document.getElementById('dropZone');
+const billInput = document.getElementById('billInput');
+let billFiles = [];
+
+dropZone.addEventListener('click', () => billInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    addFiles(e.dataTransfer.files);
+});
+billInput.addEventListener('change', () => { addFiles(billInput.files); billInput.value = ''; });
+
+function okExt(name) { return ALLOWED_EXT.includes((name.split('.').pop() || '').toLowerCase()); }
+function addFiles(list) {
+    for (const f of Array.from(list)) {
+        if (!okExt(f.name)) { showToast(`${f.name}: only images or PDF are allowed`, 'error'); continue; }
+        if (billFiles.length >= MAX_BILLS) { showToast(`You can attach at most ${MAX_BILLS} bills to one entry`, 'error'); break; }
+        billFiles.push(f);
+    }
+    renderFiles();
+}
+function removeFile(i) { billFiles.splice(i, 1); renderFiles(); }
+function moveFile(i, d) {
+    const j = i + d;
+    if (j < 0 || j >= billFiles.length) return;
+    [billFiles[i], billFiles[j]] = [billFiles[j], billFiles[i]];
+    renderFiles();
+}
+function clearFiles() { billFiles = []; billInput.value = ''; renderFiles(); }
+function renderFiles() {
+    document.getElementById('fileList').innerHTML = billFiles.map((f, i) => `
+        <div style="display:flex;align-items:center;gap:8px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:9px;padding:6px 10px;max-width:460px;">
+            <span style="font-size:0.74rem;font-weight:700;color:#0d3d21;white-space:nowrap;">Bill ${i + 1}</span>
+            <span style="font-size:0.8rem;color:#15803d;font-weight:500;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(f.name)}</span>
+            <button type="button" onclick="moveFile(${i}, -1)" ${i === 0 ? 'disabled' : ''} style="background:none;border:none;cursor:pointer;color:#475569;padding:0 3px;" title="Move up">↑</button>
+            <button type="button" onclick="moveFile(${i}, 1)" ${i === billFiles.length - 1 ? 'disabled' : ''} style="background:none;border:none;cursor:pointer;color:#475569;padding:0 3px;" title="Move down">↓</button>
+            <button type="button" onclick="removeFile(${i})" style="background:none;border:none;cursor:pointer;color:#dc2626;font-size:1.05rem;padding:0 2px;line-height:1;" title="Remove file">&times;</button>
+        </div>`).join('');
+    dropZone.style.display = billFiles.length >= MAX_BILLS ? 'none' : 'inline-flex';
+    document.getElementById('dropLabel').textContent = billFiles.length ? 'Add another bill' : 'Attach bills';
+}
+
+// ============ SAVE ENTRY ============
+async function saveEntry() {
+    const companySel = document.getElementById('payCompany');
+    const company = companySel.value;
+    const date = document.getElementById('payDate').value;
+    const amount = document.getElementById('payAmount').value;
+    const payFor = document.getElementById('payFor').value.trim();
+    const payTo = document.getElementById('payTo').value.trim();
+    if (!company) return showToast('Select the company whose card was used', 'error');
+    if (!date) return showToast('Payment date is required', 'error');
+    if (!amount || parseFloat(amount) <= 0) return showToast('Amount must be greater than 0', 'error');
+    if (!payFor) return showToast('Enter what the payment was for', 'error');
+    if (!payTo) return showToast('Enter who the payment was made to', 'error');
+
+    const nBills = billFiles.length;
+    const fd = new FormData();
+    fd.append('company', company);
+    fd.append('payment_date', date);
+    fd.append('amount', amount);
+    fd.append('payment_for', payFor);
+    fd.append('paid_to', payTo);
+    billFiles.forEach(f => fd.append('bills', f));     // order = Bill 1, 2, 3...
+
+    const btn = document.getElementById('saveBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="loader"></span> Saving...';
+    try {
+        const res = await fetch('/reimbursement/api/org-card', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to save entry');
+
+        allPayments.unshift(data.payment);
+        companySel.value = '';
+        companySel.dispatchEvent(new Event('change', { bubbles: true }));   // refresh the custom select
+        document.getElementById('payAmount').value = '';
+        document.getElementById('payFor').value = '';
+        document.getElementById('payTo').value = '';
+        clearFiles();
+        applyFilters();
+        showToast(nBills ? `✓ Payment logged with ${nBills} bill${nBills === 1 ? '' : 's'}` : '✓ Payment logged — attach the bills when you have them');
+    } catch (err) {
+        showToast(err.message, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Save Entry';
+    }
+}
+
+// ============ ADD / REMOVE BILLS (per row) ============
+const attachInput = document.getElementById('attachInput');
+let attachTargetId = null;
+
+function attachBill(id) {
+    attachTargetId = id;
+    attachInput.value = '';
+    attachInput.click();
+}
+
+attachInput.addEventListener('change', async () => {
+    if (!attachInput.files.length || !attachTargetId) return;
+    const id = attachTargetId;
+    const p = allPayments.find(x => x.id === id);
+    const room = MAX_BILLS - ((p && p.bills) ? p.bills.length : 0);
+    const files = Array.from(attachInput.files);
+    const bad = files.find(f => !okExt(f.name));
+    try {
+        if (bad) throw new Error(`${bad.name}: only images or PDF are allowed`);
+        if (files.length > room) throw new Error(`You can add ${room} more bill${room === 1 ? '' : 's'} to this entry (max ${MAX_BILLS})`);
+        const fd = new FormData();
+        files.forEach(f => fd.append('bills', f));
+        const res = await fetch(`/reimbursement/api/org-card/${id}/bill`, { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to attach bills');
+        const idx = allPayments.findIndex(x => x.id === id);
+        if (idx >= 0) allPayments[idx] = data.payment;
+        applyFilters();
+        showToast('✓ ' + data.message);
+    } catch (err) {
+        showToast(err.message, 'error');
+    } finally {
+        attachTargetId = null;
+        attachInput.value = '';
+    }
+});
+
+async function removeBill(id, position) {
+    if (!confirm(`Remove Bill ${position} from this entry?`)) return;
+    try {
+        const res = await fetch(`/reimbursement/api/org-card/${id}/bill/${position}/delete`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to remove bill');
+        const idx = allPayments.findIndex(x => x.id === id);
+        if (idx >= 0) allPayments[idx] = data.payment;
+        applyFilters();
+        showToast('Bill removed');
+    } catch (err) { showToast(err.message, 'error'); }
+}
+
+// ============ DELETE ENTRY ============
+async function deleteEntry(id) {
+    const p = allPayments.find(x => x.id === id);
+    if (!p) return;
+    if (!confirm(`Remove "${p.payment_for}" (${money(p.amount)})${p.has_bill ? ' and its bills' : ''}?`)) return;
+    try {
+        const res = await fetch(`/reimbursement/api/org-card/${id}/delete`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to remove entry');
+        const idx = allPayments.findIndex(x => x.id === id);
+        if (idx >= 0) allPayments.splice(idx, 1);
+        applyFilters();
+        showToast('Entry removed');
+    } catch (err) { showToast(err.message, 'error'); }
+}
+</script>
+
+{% endblock %}

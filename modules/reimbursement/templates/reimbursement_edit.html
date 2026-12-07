@@ -1,0 +1,381 @@
+{% extends "base.html" %}
+{% block title %}Edit Reimbursement Claim{% endblock %}
+
+{% block content %}
+
+<!-- Page Header -->
+<div style="display:flex;align-items:center;gap:14px;margin-bottom:28px;">
+    <a href="/reimbursement/" style="width:36px;height:36px;background:#f1f5f9;border-radius:9px;display:flex;align-items:center;justify-content:center;text-decoration:none;color:#64748b;transition:background 0.15s;flex-shrink:0;" onmouseover="this.style.background='#e2e8f0'" onmouseout="this.style.background='#f1f5f9'">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+    </a>
+    <div>
+        <h1 style="font-size:1.6rem;font-weight:700;color:#0d3d21;letter-spacing:-0.03em;">Edit Reimbursement Claim</h1>
+        <p style="color:#64748b;font-size:0.875rem;margin-top:3px;">Update entries and bills, then save to regenerate the claim PDF.</p>
+    </div>
+</div>
+
+<!-- Top Section: Title + Date Range -->
+<div class="card" style="padding:24px;margin-bottom:20px;">
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;">
+        <div>
+            <label style="display:block;font-size:0.75rem;font-weight:600;color:#374151;margin-bottom:6px;letter-spacing:0.04em;">TITLE</label>
+            <input type="text" id="claimTitle" class="form-input" placeholder="e.g. Travel Expenses — May 2026" onchange="autosaveHeader()" required>
+        </div>
+        <div>
+            <label style="display:block;font-size:0.75rem;font-weight:600;color:#374151;margin-bottom:6px;letter-spacing:0.04em;">FROM DATE</label>
+            <input type="date" id="dateFrom" class="form-input" onchange="autosaveHeader()" required>
+        </div>
+        <div>
+            <label style="display:block;font-size:0.75rem;font-weight:600;color:#374151;margin-bottom:6px;letter-spacing:0.04em;">TO DATE</label>
+            <input type="date" id="dateTo" class="form-input" onchange="autosaveHeader()" required>
+        </div>
+    </div>
+</div>
+
+<!-- Add Expense Entry -->
+<div class="card" style="padding:24px;margin-bottom:20px;">
+    <div style="margin-bottom:16px;">
+        <h2 style="font-size:1rem;font-weight:700;color:#0d3d21;">Add an Expense Entry</h2>
+        <p style="font-size:0.78rem;color:#94a3b8;margin-top:2px;">Every entry needs 1 to 5 bills / screenshots. Choose Office or Online — online payments need a payment method.</p>
+    </div>
+
+    <div style="display:grid;grid-template-columns:140px minmax(0,1fr) 120px 150px;gap:14px;align-items:end;margin-bottom:14px;">
+        <div>
+            <label style="display:block;font-size:0.72rem;font-weight:600;color:#374151;margin-bottom:5px;">DATE</label>
+            <input type="date" id="entryDate" class="form-input" style="padding:8px 10px;font-size:0.85rem;">
+        </div>
+        <div>
+            <label style="display:block;font-size:0.72rem;font-weight:600;color:#374151;margin-bottom:5px;">DESCRIPTION</label>
+            <input type="text" id="entryDesc" class="form-input" style="padding:8px 10px;font-size:0.85rem;" placeholder="What was this expense for?">
+        </div>
+        <div>
+            <label style="display:block;font-size:0.72rem;font-weight:600;color:#374151;margin-bottom:5px;">AMOUNT (₹)</label>
+            <input type="number" id="entryAmount" class="form-input" style="padding:8px 10px;font-size:0.85rem;text-align:right;" placeholder="0.00" step="0.01" min="0">
+        </div>
+        <div>
+            <label style="display:block;font-size:0.72rem;font-weight:600;color:#374151;margin-bottom:5px;">TYPE <span style="color:#dc2626;">*</span></label>
+            <select id="entryType" class="form-input" style="padding:8px 10px;font-size:0.85rem;" onchange="onTypeChange()">
+                <option value="office">Office</option>
+                <option value="online">Online</option>
+            </select>
+        </div>
+    </div>
+
+    <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px;">
+        <div id="methodWrap" style="display:none;flex:1;min-width:220px;">
+            <label style="display:block;font-size:0.72rem;font-weight:600;color:#374151;margin-bottom:5px;">PAYMENT METHOD <span style="color:#dc2626;">*</span></label>
+            <input type="text" id="entryMethod" class="form-input" list="methodList" style="padding:8px 10px;font-size:0.85rem;" placeholder="Card, or type another method" maxlength="60">
+            <datalist id="methodList">
+                <option value="Card"></option>
+                <option value="UPI"></option>
+                <option value="Net banking"></option>
+                <option value="Wallet"></option>
+            </datalist>
+        </div>
+        <div style="flex:2;min-width:240px;">
+            <label style="display:block;font-size:0.72rem;font-weight:600;color:#374151;margin-bottom:5px;">COMMENT (OPTIONAL)</label>
+            <input type="text" id="entryComment" class="form-input" style="padding:8px 10px;font-size:0.85rem;" placeholder="Anything Accounts should know about this entry" maxlength="500">
+        </div>
+    </div>
+
+    <div>
+        <label style="display:block;font-size:0.72rem;font-weight:600;color:#374151;margin-bottom:5px;">BILLS / SCREENSHOTS <span style="color:#dc2626;">*</span> <span style="font-weight:400;color:#94a3b8;">(1 to 5 files, kept in the order shown — a phone photo of the payment is fine)</span></label>
+        <div id="dropZone" class="drop-zone" style="display:inline-flex;align-items:center;gap:8px;width:auto;text-align:left;padding:8px 14px;cursor:pointer;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1f7a42" stroke-width="2"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+            <span id="dropLabel" style="font-size:0.83rem;color:#1f7a42;font-weight:600;">Attach bills</span>
+            <span style="font-size:0.74rem;color:#94a3b8;font-weight:400;">image / PDF · max 5</span>
+        </div>
+        <input type="file" id="billInput" style="display:none;" accept=".pdf,image/*" multiple>
+        <div id="fileList" style="display:flex;flex-direction:column;gap:6px;margin-top:8px;"></div>
+    </div>
+
+    <div style="display:flex;justify-content:flex-end;margin-top:16px;">
+        <button type="button" id="addEntryBtn" onclick="addEntry()" class="btn-primary" style="padding:10px 24px;font-size:0.85rem;display:inline-flex;align-items:center;gap:6px;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Add to Claim
+        </button>
+    </div>
+</div>
+
+<!-- Entries -->
+<div class="card" style="padding:24px;margin-bottom:24px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+        <h2 style="font-size:1rem;font-weight:700;color:#0d3d21;">Entries in this Claim</h2>
+        <span id="entryCount" style="font-size:0.78rem;color:#94a3b8;"></span>
+    </div>
+    <div style="overflow:auto;border-radius:10px;border:1px solid #e2e8f0;">
+        <table class="data-table" style="width:100%;border-collapse:collapse;">
+            <thead>
+                <tr>
+                    <th style="text-align:center;width:50px;">SN</th>
+                    <th style="text-align:left;width:130px;">Date</th>
+                    <th style="text-align:left;">Description</th>
+                    <th style="text-align:left;width:200px;">Type</th>
+                    <th style="text-align:left;min-width:260px;">Bills <span style="font-weight:400;color:#94a3b8;text-transform:none;letter-spacing:0;">(add more any time, max 5)</span></th>
+                    <th style="text-align:right;width:140px;">Amount (₹)</th>
+                    <th style="text-align:center;width:50px;"></th>
+                </tr>
+            </thead>
+            <tbody id="entriesBody"></tbody>
+            <tfoot>
+                <tr style="background:#f0fdf4;">
+                    <td colspan="5" style="padding:12px 14px;font-weight:700;color:#0d3d21;font-size:0.9rem;">Total</td>
+                    <td style="padding:12px 14px;text-align:right;font-weight:700;color:#0d3d21;font-size:0.9rem;" id="totalAmount">₹0.00</td>
+                    <td></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+    <div id="emptyEntries" style="padding:24px;text-align:center;color:#94a3b8;font-size:0.85rem;">No entries yet. Add your first expense above.</div>
+</div>
+
+<!-- Submit -->
+<div style="display:flex;justify-content:flex-end;gap:10px;">
+    <a href="/reimbursement/" class="btn-ghost" style="text-decoration:none;display:inline-flex;align-items:center;">Cancel</a>
+    <button type="button" id="submitBtn" onclick="submitClaim()" class="btn-primary" style="padding:11px 32px;font-size:0.9rem;">
+        Save Changes
+    </button>
+</div>
+
+{% include 'reimbursement_shared.html' %}
+{% include 'reimbursement_line_bills.html' %}
+<script>
+// ============ STATE ============
+const claimData = {{ claim | tojson }};
+let claimId = claimData.id;
+let entries = claimData.items.slice();
+
+// ============ INIT ============
+(function init() {
+    document.getElementById('claimTitle').value = claimData.title || '';
+    document.getElementById('dateFrom').value = claimData.date_from || '';
+    document.getElementById('dateTo').value = claimData.date_to || '';
+    renderEntries();
+})();
+
+// ============ HEADER AUTOSAVE ============
+async function autosaveHeader() {
+    const title = document.getElementById('claimTitle').value.trim();
+    const dateFrom = document.getElementById('dateFrom').value;
+    const dateTo = document.getElementById('dateTo').value;
+    if (!title || !dateFrom || !dateTo) return;
+    if (dateFrom > dateTo) return showToast('From date must be before To date', 'error');
+
+    const fd = new FormData();
+    fd.append('claim_id', claimId);
+    fd.append('title', title);
+    fd.append('date_from', dateFrom);
+    fd.append('date_to', dateTo);
+    try {
+        const res = await fetch('/reimbursement/api/claim/header', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (res.ok) claimId = data.claim_id;
+    } catch (e) { /* best-effort */ }
+}
+
+// ============ BILL FILES (1 to 5, in order) ============
+const MAX_BILLS = 5;
+const ALLOWED_EXT = ['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'];
+let billFiles = [];
+const dropZone = document.getElementById('dropZone');
+const billInput = document.getElementById('billInput');
+
+dropZone.addEventListener('click', () => billInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    addFiles(e.dataTransfer.files);
+});
+billInput.addEventListener('change', () => { addFiles(billInput.files); billInput.value = ''; });
+
+function addFiles(list) {
+    for (const f of Array.from(list)) {
+        const ext = (f.name.split('.').pop() || '').toLowerCase();
+        if (!ALLOWED_EXT.includes(ext)) { showToast(`${f.name}: only images or PDF are allowed`, 'error'); continue; }
+        if (billFiles.length >= MAX_BILLS) { showToast(`You can attach at most ${MAX_BILLS} bills to one entry`, 'error'); break; }
+        billFiles.push(f);
+    }
+    renderFiles();
+}
+function removeFile(i) { billFiles.splice(i, 1); renderFiles(); }
+function moveFile(i, d) {
+    const j = i + d;
+    if (j < 0 || j >= billFiles.length) return;
+    [billFiles[i], billFiles[j]] = [billFiles[j], billFiles[i]];
+    renderFiles();
+}
+function clearFiles() { billFiles = []; billInput.value = ''; renderFiles(); }
+function renderFiles() {
+    const box = document.getElementById('fileList');
+    box.innerHTML = billFiles.map((f, i) => `
+        <div style="display:flex;align-items:center;gap:8px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:9px;padding:6px 10px;max-width:460px;">
+            <span style="font-size:0.74rem;font-weight:700;color:#0d3d21;white-space:nowrap;">Bill ${i + 1}</span>
+            <span style="font-size:0.8rem;color:#15803d;font-weight:500;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(f.name)}</span>
+            <button type="button" onclick="moveFile(${i}, -1)" ${i === 0 ? 'disabled' : ''} style="background:none;border:none;cursor:pointer;color:#475569;padding:0 3px;" title="Move up">↑</button>
+            <button type="button" onclick="moveFile(${i}, 1)" ${i === billFiles.length - 1 ? 'disabled' : ''} style="background:none;border:none;cursor:pointer;color:#475569;padding:0 3px;" title="Move down">↓</button>
+            <button type="button" onclick="removeFile(${i})" style="background:none;border:none;cursor:pointer;color:#dc2626;font-size:1.05rem;padding:0 2px;line-height:1;" title="Remove file">&times;</button>
+        </div>`).join('');
+    dropZone.style.display = billFiles.length >= MAX_BILLS ? 'none' : 'inline-flex';
+    document.getElementById('dropLabel').textContent = billFiles.length ? 'Add another bill' : 'Attach bills';
+}
+
+function onTypeChange() {
+    const online = document.getElementById('entryType').value === 'online';
+    document.getElementById('methodWrap').style.display = online ? 'block' : 'none';
+    if (!online) document.getElementById('entryMethod').value = '';
+}
+
+// ============ ADD ENTRY ============
+async function addEntry() {
+    const title = document.getElementById('claimTitle').value.trim();
+    const dateFrom = document.getElementById('dateFrom').value;
+    const dateTo = document.getElementById('dateTo').value;
+    if (!title) return showToast('Enter the claim title first', 'error');
+    if (!dateFrom || !dateTo) return showToast('Enter the claim date range first', 'error');
+    if (dateFrom > dateTo) return showToast('From date must be before To date', 'error');
+
+    const entryDate = document.getElementById('entryDate').value;
+    const desc = document.getElementById('entryDesc').value.trim();
+    const amount = document.getElementById('entryAmount').value;
+    const payType = document.getElementById('entryType').value;
+    const payMethod = document.getElementById('entryMethod').value.trim();
+    const comment = document.getElementById('entryComment').value.trim();
+
+    if (!entryDate) return showToast('Entry date is required', 'error');
+    if (!amount || parseFloat(amount) <= 0) return showToast('Amount must be greater than 0', 'error');
+    if (payType === 'online' && !payMethod) return showToast('Payment method is required for an online payment', 'error');
+    if (!billFiles.length) return showToast('Attach at least one bill / screenshot for every entry', 'error');
+    if (billFiles.length > MAX_BILLS) return showToast(`You can attach at most ${MAX_BILLS} bills`, 'error');
+
+    const fd = new FormData();
+    fd.append('claim_id', claimId);
+    fd.append('title', title);
+    fd.append('date_from', dateFrom);
+    fd.append('date_to', dateTo);
+    fd.append('item_date', entryDate);
+    fd.append('description', desc);
+    fd.append('amount', amount);
+    fd.append('payment_type', payType);
+    fd.append('payment_method', payType === 'online' ? payMethod : '');
+    fd.append('comment', comment);
+    billFiles.forEach(f => fd.append('bills', f));     // order = Bill 1, 2, 3...
+
+    const btn = document.getElementById('addEntryBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="loader"></span> Adding...';
+    try {
+        const res = await fetch('/reimbursement/api/claim/item', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to add entry');
+
+        claimId = data.claim_id;
+        entries.push(data.item);
+        renderEntries();
+        document.getElementById('entryDate').value = '';
+        document.getElementById('entryDesc').value = '';
+        document.getElementById('entryAmount').value = '';
+        document.getElementById('entryType').value = 'office';
+        document.getElementById('entryMethod').value = '';
+        document.getElementById('entryComment').value = '';
+        onTypeChange();
+        clearFiles();
+        showToast('✓ Entry added');
+    } catch (err) {
+        showToast(err.message, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Add to Claim';
+    }
+}
+
+// ============ REMOVE ENTRY ============
+async function removeEntry(itemId) {
+    if (!confirm('Remove this entry and its bill?')) return;
+    try {
+        const res = await fetch(`/reimbursement/api/item/${itemId}/delete`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to remove entry');
+        entries = data.items;
+        renderEntries();
+        showToast('Entry removed');
+    } catch (err) { showToast(err.message, 'error'); }
+}
+
+// ============ RENDER ============
+function renderEntries() {
+    const body = document.getElementById('entriesBody');
+    const empty = document.getElementById('emptyEntries');
+    document.getElementById('entryCount').textContent =
+        entries.length ? `${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}` : '';
+
+    if (!entries.length) {
+        body.innerHTML = '';
+        empty.style.display = 'block';
+        document.getElementById('totalAmount').textContent = '₹0.00';
+        return;
+    }
+    empty.style.display = 'none';
+
+    let total = 0;
+    body.innerHTML = entries.map((it, i) => {
+        total += it.amount || 0;
+        return `
+        <tr>
+            <td style="text-align:center;color:#94a3b8;font-weight:500;">${i + 1}</td>
+            <td>${it.item_date}</td>
+            <td>${escapeHtml(it.description) || '<span style="color:#cbd5e1;">—</span>'}</td>
+            <td style="font-size:0.8rem;">
+                <span style="display:inline-block;padding:2px 9px;border-radius:999px;font-size:0.72rem;font-weight:700;${it.payment_type === 'online' ? 'background:#dbeafe;color:#1d4ed8;' : 'background:#f1f5f9;color:#475569;'}">${it.payment_type === 'online' ? 'Online' : 'Office'}</span>
+                ${it.payment_method ? `<div style="color:#475569;margin-top:3px;">${escapeHtml(it.payment_method)}</div>` : ''}
+                ${it.comment ? `<div style="color:#94a3b8;font-size:0.74rem;margin-top:2px;">${escapeHtml(it.comment)}</div>` : ''}
+            </td>
+            <td style="font-size:0.76rem;">${lineBillsCell(it)}</td>
+            <td style="text-align:right;font-weight:600;color:#0d3d21;">₹${(it.amount || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</td>
+            <td style="text-align:center;">
+                <button type="button" onclick="removeEntry(${it.id})" style="background:none;border:none;cursor:pointer;color:#dc2626;padding:4px;" title="Remove entry">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </td>
+        </tr>`;
+    }).join('');
+    document.getElementById('totalAmount').textContent = '₹' + total.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+
+function escapeHtml(s) {
+    return (s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ============ SAVE ============
+async function submitClaim() {
+    if (!entries.length) return showToast('Add at least one expense entry before saving', 'error');
+    const title = document.getElementById('claimTitle').value.trim();
+    const dateFrom = document.getElementById('dateFrom').value;
+    const dateTo = document.getElementById('dateTo').value;
+    if (!title) return showToast('Title is required', 'error');
+    if (!dateFrom || !dateTo) return showToast('Date range is required', 'error');
+
+    const btn = document.getElementById('submitBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="loader"></span> Saving...';
+
+    const fd = new FormData();
+    fd.append('title', title);
+    fd.append('date_from', dateFrom);
+    fd.append('date_to', dateTo);
+    try {
+        const res = await fetch(`/reimbursement/api/claim/${claimId}/finalize`, { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Save failed');
+        showToast('✓ Claim updated successfully');
+        setTimeout(() => { window.location.href = '/reimbursement/'; }, 1200);
+    } catch (err) {
+        showToast(err.message, 'error');
+        btn.disabled = false;
+        btn.textContent = 'Save Changes';
+    }
+}
+</script>
+
+{% endblock %}

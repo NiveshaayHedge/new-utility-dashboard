@@ -1,0 +1,347 @@
+{% extends "base.html" %}
+{% block title %}Utility Dashboard{% endblock %}
+
+{% block content %}
+
+<!-- Page Header -->
+<div style="margin-bottom:28px;">
+    <h1 style="font-size:1.6rem;font-weight:700;color:#1e293b;letter-spacing:-0.03em;">Upload History</h1>
+    <p style="color:#64748b;font-size:0.9rem;margin-top:4px;">Manage all uploaded shareholding files and company data.</p>
+</div>
+
+<!-- Delete Companies -->
+{% if companies %}
+<div class="card p-4 mb-5" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+    <!-- Custom multi-checkbox trigger -->
+    <div style="position:relative;flex:1;max-width:320px;" id="companyCheckboxWrap">
+        <div id="companyCheckboxTrigger" onclick="toggleCompanyCheckbox(event)"
+             style="border:1.5px solid #e2e8f0;border-radius:9px;padding:9px 36px 9px 13px;background:#f8fafc;cursor:pointer;font-size:0.875rem;color:#94a3b8;user-select:none;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:border-color 0.15s,box-shadow 0.15s;">
+            — Select companies —
+            <span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);border-left:5px solid transparent;border-right:5px solid transparent;border-top:5px solid #94a3b8;"></span>
+        </div>
+        <div id="companyCheckboxDropdown"
+             style="display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;background:#fff;border:1.5px solid #e2e8f0;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,0.1);z-index:100;padding:6px;max-height:220px;overflow-y:auto;">
+            <!-- Search Input -->
+            <div style="padding:4px 8px 8px 8px;border-bottom:1px solid #f1f5f9;margin-bottom:6px;">
+                <div style="position:relative;">
+                    <svg style="position:absolute;left:10px;top:50%;transform:translateY(-50%);" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="text" id="companyDropdownSearch" placeholder="Search companies..." 
+                           style="width:100%;padding:7px 10px 7px 32px;border:1px solid #e2e8f0;border-radius:7px;font-size:0.8rem;outline:none;transition:border-color 0.15s;"
+                           onfocus="this.style.borderColor='#1f7a42'" onblur="this.style.borderColor='#e2e8f0'"
+                           oninput="filterCompaniesForDeletion(this.value)">
+                </div>
+            </div>
+            
+            <label style="display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:7px;cursor:pointer;font-size:0.82rem;color:#475569;transition:background 0.1s;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background=''">
+                <input type="checkbox" id="checkAll" onchange="toggleAll(this)" style="width:15px;height:15px;accent-color:#1f7a42;cursor:pointer;">
+                <span style="font-weight:600;color:#1e293b;">Select All</span>
+            </label>
+            <div style="border-top:1px solid #f1f5f9;margin:4px 0;"></div>
+            <div id="companyListForDeletion">
+            {% for company in companies %}
+            <label class="company-delete-label" style="display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:7px;cursor:pointer;font-size:0.82rem;color:#475569;transition:background 0.1s;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background=''">
+                <input type="checkbox" class="company-chk" value="{{ company.id }}" data-name="{{ company.name }}" onchange="updateTriggerLabel()" style="width:15px;height:15px;accent-color:#1f7a42;cursor:pointer;">
+                {{ company.name }}
+            </label>
+            {% endfor %}
+            <div id="noCompaniesFound" style="display:none;padding:12px;text-align:center;font-size:0.8rem;color:#94a3b8;">No companies found</div>
+            </div>
+        </div>
+    </div>
+
+    <button onclick="deleteSelectedCompanies()" class="btn-danger" style="white-space:nowrap;padding:9px 18px;">
+        Delete Company
+    </button>
+</div>
+{% endif %}
+
+<!-- Uploads Table -->
+{% if uploads %}
+<div class="card" style="overflow:hidden;">
+    <div style="padding:16px 22px;border-bottom:1px solid #f1f5f9;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+        <span style="font-size:0.85rem;font-weight:600;color:#374151;">{{ uploads|length }} upload{{ 's' if uploads|length != 1 else '' }}</span>
+        <div style="position:relative;">
+            <svg style="position:absolute;left:10px;top:50%;transform:translateY(-50%);" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="companySearch" class="form-input" style="padding-left:32px;width:220px;" placeholder="Search company...">
+        </div>
+    </div>
+    <div style="overflow-x:auto;">
+        <table class="data-table" style="width:100%;border-collapse:collapse;">
+            <thead>
+                <tr>
+                    <th style="text-align:left;">Company</th>
+                    <th style="text-align:left;">Period</th>
+                    <th style="text-align:left;">File</th>
+                    <th style="text-align:center;">Status</th>
+                    <th style="text-align:right;">Rows</th>
+                    <th style="text-align:left;">Uploaded</th>
+                    <th style="text-align:center;">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% set months = ['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'] %}
+                {% for upload in uploads %}
+                <tr id="row-{{ upload.id }}" data-company-id="{{ upload.company_id }}">
+                    <td style="font-weight:600;color:#1e293b;">{{ upload.company_name }}</td>
+                    <td style="color:#475569;font-weight:500;">{{ "%02d"|format(upload.day) }} {{ months[upload.month] }} {{ upload.year }}</td>
+                    <td style="color:#64748b;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{{ upload.filename }}">{{ upload.filename }}</td>
+                    <td style="text-align:center;">
+                        {% if upload.status == 'parsed' %}
+                        <span class="status-pill badge-increased">Processed</span>
+                        {% elif upload.status == 'failed' %}
+                        <span class="status-pill badge-decreased">Failed</span>
+                        {% else %}
+                        <span class="status-pill" style="background:#fef9c3;color:#a16207;">Pending</span>
+                        {% endif %}
+                    </td>
+                    <td style="text-align:right;color:#475569;font-weight:500;">{{ upload.row_count or '—' }}</td>
+                    <td style="color:#94a3b8;font-size:0.8rem;">{{ upload.created_at|ist }}</td>
+                    <td style="text-align:center;">
+                        <div style="display:flex;align-items:center;justify-content:center;gap:8px;">
+                            <a href="/api/download/{{ upload.id }}" style="font-size:0.78rem;font-weight:600;color:#3b82f6;text-decoration:none;padding:3px 8px;border-radius:6px;transition:background 0.15s;" onmouseover="this.style.background='#eff6ff'" onmouseout="this.style.background='none'">Download</a>
+                            {% if upload.status == 'parsed' %}
+                            <button onclick="viewUpload({{ upload.id }})" style="font-size:0.78rem;font-weight:600;color:#1f7a42;background:none;border:none;cursor:pointer;padding:3px 8px;border-radius:6px;transition:background 0.15s;" onmouseover="this.style.background='#f0fdf4'" onmouseout="this.style.background='none'">View</button>
+                            {% elif upload.status == 'pending' %}
+                            <button onclick="reparseUpload({{ upload.id }})" style="font-size:0.78rem;font-weight:600;color:#d97706;background:none;border:none;cursor:pointer;padding:3px 8px;border-radius:6px;transition:background 0.15s;" onmouseover="this.style.background='#fef3c7'" onmouseout="this.style.background='none'">Process</button>
+                            {% endif %}
+                            <button onclick="deleteUpload({{ upload.id }}, this)" style="font-size:0.78rem;font-weight:600;color:#ef4444;background:none;border:none;cursor:pointer;padding:3px 8px;border-radius:6px;transition:background 0.15s;" onmouseover="this.style.background='#fee2e2'" onmouseout="this.style.background='none'">Delete</button>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+    {% else %}
+    <div class="card" style="padding:72px 24px;text-align:center;">
+        <div style="width:56px;height:56px;background:linear-gradient(135deg,#f0fdf4,#e0e7ff);border-radius:14px;margin:0 auto 16px;display:flex;align-items:center;justify-content:center;">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1f7a42" stroke-width="1.8"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        </div>
+        <p style="font-size:1rem;font-weight:600;color:#374151;margin-bottom:6px;">No uploads yet</p>
+        <p style="font-size:0.875rem;color:#94a3b8;margin-bottom:20px;">Upload your first shareholding file to get started.</p>
+        <a href="/upload" class="btn-primary" style="text-decoration:none;display:inline-block;">Upload File</a>
+    </div>
+    {% endif %}
+
+    <!-- View Modal (Inside Content for HTMX) -->
+    <div id="viewModal" onclick="if(event.target===this) closeViewModal()" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(15,23,42,0.5);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:20px;">
+        <div class="card" style="max-width:860px;width:100%;max-height:100%;display:flex;flex-direction:column;border-radius:16px;overflow:hidden;">
+            <div style="padding:20px 24px 16px;border-bottom:1px solid #f1f5f9;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
+            <div>
+                <h2 id="viewModalTitle" style="font-size:1rem;font-weight:700;color:#0d3d21;">Holdings Data</h2>
+                <p style="font-size:0.78rem;color:#94a3b8;margin-top:2px;">Processed shareholding records</p>
+            </div>
+            <button onclick="closeViewModal()" style="width:32px;height:32px;border:none;background:#f1f5f9;border-radius:8px;cursor:pointer;font-size:1.1rem;color:#64748b;" onmouseover="this.style.background='#e2e8f0'" onmouseout="this.style.background='#f1f5f9'">&times;</button>
+        </div>
+        <div style="padding:12px 24px;border-bottom:1px solid #f1f5f9;background:#f8fafc;flex-shrink:0;">
+            <div style="position:relative;">
+                <svg style="position:absolute;left:10px;top:50%;transform:translateY(-50%);" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="text" id="modalSearch" class="form-input" style="padding-left:32px;width:100%;height:36px;font-size:0.85rem;" placeholder="Search name or category...">
+            </div>
+        </div>
+            <div style="overflow:auto;flex:1;padding:0;">
+                <table class="data-table" style="width:100%;border-collapse:collapse;">
+                    <thead style="position:sticky;top:0;z-index:1;">
+                        <tr>
+                            <th style="text-align:left;">#</th>
+                            <th style="text-align:left;">Name</th>
+                            <th style="text-align:right;">Shares</th>
+                            <th style="text-align:right;">%</th>
+                            <th style="text-align:left;">Category</th>
+                        </tr>
+                    </thead>
+                    <tbody id="viewModalBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- History Scripts (Inside Content for HTMX) -->
+    <script>
+    async function viewUpload(id) {
+        const body = document.getElementById('viewModalBody');
+        body.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:40px;color:#94a3b8;"><span class="loader"></span> Loading records...</td></tr>';
+        
+        document.getElementById('modalSearch').value = '';
+
+        try {
+            const data = await fetchJSON(`/api/upload/${id}`);
+            body.innerHTML = '';
+            data.forEach((row, i) => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td style="color:#94a3b8;">${i+1}</td>
+                    <td style="font-weight:600;color:#1e293b;">${row.name}</td>
+                    <td style="text-align:right;">${formatNumber(row.shares)}</td>
+                    <td style="text-align:right;color:#64748b;">${row.percentage || '—'}</td>
+                    <td style="color:#64748b;">${row.category || '—'}</td>
+                `;
+                body.appendChild(tr);
+            });
+            document.getElementById('viewModalTitle').textContent = `Holdings Data — ${data.length} records`;
+            const modal = document.getElementById('viewModal');
+            modal.style.display = 'flex';
+        } catch(e) {}
+    }
+
+    function closeViewModal() {
+        document.getElementById('viewModal').style.display = 'none';
+    }
+    document.getElementById('viewModal').addEventListener('click', function(e) {
+        if (e.target === this) closeViewModal();
+    });
+
+    async function reparseUpload(id) {
+        try {
+            const res = await fetchJSON(`/api/parse/${id}`, { method: 'POST' });
+            if (res.results && res.results.length > 0) {
+                await fetchJSON(`/api/confirm/${id}`, { method: 'POST', body: JSON.stringify({ data: res.results }) });
+                showToast(`Processed ${res.row_count} rows`);
+                setTimeout(() => location.reload(), 1000);
+            } else {
+                showToast('Parsing returned no results.', 'error');
+            }
+        } catch(e) {}
+    }
+
+    async function deleteUpload(id, btn) {
+        if (!(await showConfirm('Delete Upload', 'Are you sure you want to delete this upload and all its data?'))) return;
+        btn.disabled = true; btn.textContent = '...';
+        try {
+            const res = await fetchJSON(`/api/upload/${id}`, { method: 'DELETE' });
+            document.getElementById(`row-${id}`).remove();
+            if (res.deleted_company) {
+                document.querySelectorAll(`.company-chk[data-name]`).forEach(chk => {
+                    if (String(chk.value) === String(res.company_id)) chk.closest('label').remove();
+                });
+                updateTriggerLabel();
+                showToast('Upload deleted — company fully removed');
+            } else {
+                showToast('Upload deleted');
+            }
+        } catch(e) {
+            btn.disabled = false; btn.textContent = 'Delete';
+            showToast(e.message || 'Delete failed', 'error');
+        }
+    }
+
+    function toggleCompanyCheckbox(e) {
+        e.stopPropagation();
+        const dd = document.getElementById('companyCheckboxDropdown');
+        const trigger = document.getElementById('companyCheckboxTrigger');
+        const isOpen = dd.style.display !== 'none';
+        dd.style.display = isOpen ? 'none' : 'block';
+        if (!isOpen) {
+            document.getElementById('companyDropdownSearch').value = '';
+            filterCompaniesForDeletion('');
+            setTimeout(() => document.getElementById('companyDropdownSearch').focus(), 50);
+        }
+        trigger.style.borderColor = isOpen ? '#e2e8f0' : '#1f7a42';
+        trigger.style.boxShadow   = isOpen ? '' : '0 0 0 3px rgba(31,122,66,0.12)';
+        trigger.style.background  = isOpen ? '#f8fafc' : '#fff';
+    }
+    document.addEventListener('click', (e) => {
+        const wrap = document.getElementById('companyCheckboxWrap');
+        if (wrap && !wrap.contains(e.target)) {
+            const dd = document.getElementById('companyCheckboxDropdown');
+            if (dd) dd.style.display = 'none';
+            const trigger = document.getElementById('companyCheckboxTrigger');
+            if (trigger) {
+                trigger.style.borderColor = '#e2e8f0';
+                trigger.style.boxShadow = '';
+                trigger.style.background = '#f8fafc';
+            }
+        }
+    });
+
+    function toggleAll(masterChk) {
+        document.querySelectorAll('.company-chk').forEach(chk => chk.checked = masterChk.checked);
+        updateTriggerLabel();
+    }
+
+    function updateTriggerLabel() {
+        const checked = document.querySelectorAll('.company-chk:checked');
+        const trigger = document.getElementById('companyCheckboxTrigger');
+        if (!trigger) return;
+        const all = document.querySelectorAll('.company-chk');
+        const checkAll = document.getElementById('checkAll');
+        const allChecked = checked.length === all.length && all.length > 0;
+        if (checkAll) checkAll.checked = allChecked;
+        if (allChecked) {
+            trigger.textContent = 'All Companies Selected';
+            trigger.style.color = '#1f7a42';
+            trigger.style.borderColor = '#1f7a42';
+        } else {
+            trigger.textContent = '— Select companies —';
+            trigger.style.color = '#94a3b8';
+            trigger.style.borderColor = '#e2e8f0';
+        }
+        const arrow = document.createElement('span');
+        arrow.style.cssText = 'position:absolute;right:12px;top:50%;transform:translateY(-50%);border-left:5px solid transparent;border-right:5px solid transparent;border-top:5px solid #94a3b8;';
+        trigger.innerHTML = trigger.textContent;
+        trigger.appendChild(arrow);
+    }
+
+    function filterCompaniesForDeletion(query) {
+        const q = query.toLowerCase();
+        const labels = document.querySelectorAll('.company-delete-label');
+        let visibleCount = 0;
+        labels.forEach(label => {
+            const text = label.textContent.toLowerCase();
+            const isVisible = text.includes(q);
+            label.style.display = isVisible ? 'flex' : 'none';
+            if (isVisible) visibleCount++;
+        });
+        document.getElementById('noCompaniesFound').style.display = visibleCount === 0 ? 'block' : 'none';
+        const checkAllLabel = document.getElementById('checkAll')?.closest('label');
+        const divider = checkAllLabel?.nextElementSibling;
+        if (q.length > 0) {
+            if (checkAllLabel) checkAllLabel.style.display = 'none';
+            if (divider) divider.style.display = 'none';
+        } else {
+            if (checkAllLabel) checkAllLabel.style.display = 'flex';
+            if (divider) divider.style.display = 'block';
+        }
+    }
+
+    async function deleteSelectedCompanies() {
+        const checked = document.querySelectorAll('.company-chk:checked');
+        if (!checked.length) return showToast('Select at least one company', 'error');
+        const names = Array.from(checked).map(c => c.dataset.name);
+        const plural = checked.length > 1 ? `${checked.length} companies` : `"${names[0]}"`;
+        if (!(await showConfirm('Delete Companies', `Delete ${plural} and ALL their uploads, holdings & shareholders?\n\nThis cannot be undone.`))) return;
+
+        let deleted = 0, failed = 0;
+        for (const chk of checked) {
+            try {
+                await fetchJSON(`/api/company/${chk.value}`, { method: 'DELETE' });
+                document.querySelectorAll(`tr[data-company-id="${chk.value}"]`).forEach(r => r.remove());
+                chk.closest('label').remove();
+                deleted++;
+            } catch(e) { failed++; }
+        }
+        updateTriggerLabel();
+        if (deleted) showToast(`Deleted ${deleted} compan${deleted > 1 ? 'ies' : 'y'} and all data`);
+        if (failed)  showToast(`${failed} deletion${failed > 1 ? 's' : ''} failed`, 'error');
+    }
+
+    document.getElementById('modalSearch')?.addEventListener('input', function() {
+        const q = this.value.toLowerCase();
+        document.querySelectorAll('#viewModalBody tr').forEach(tr => {
+            const text = tr.textContent.toLowerCase();
+            tr.style.display = text.includes(q) ? '' : 'none';
+        });
+    });
+
+    document.getElementById('companySearch')?.addEventListener('input', function() {
+        const q = this.value.toLowerCase();
+        document.querySelectorAll('tbody tr[data-company-id]').forEach(tr => {
+            const companyName = tr.cells[0].textContent.toLowerCase();
+            tr.style.display = companyName.includes(q) ? '' : 'none';
+        });
+    });
+    </script>
+{% endblock %}
+

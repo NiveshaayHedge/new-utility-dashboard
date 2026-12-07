@@ -1,0 +1,1901 @@
+{% extends "base.html" %}
+{% block title %}US Companies — Utility Dashboard{% endblock %}
+
+{% block content %}
+<style>
+/* ── US Companies scoped styles ── */
+.usc-hero { text-align:center; padding:60px 20px 30px; }
+.usc-hero h1 { font-size:1.8rem; font-weight:800; color:#0d3d21; margin:0 0 8px; letter-spacing:-0.02em; }
+.usc-hero p { color:#64748b; max-width:520px; margin:0 auto 24px; font-size:0.9rem; }
+
+.usc-search-wrap { position:relative; max-width:520px; margin:0 auto; }
+.usc-search-input {
+    width:100%; padding:12px 16px 12px 42px; border:2px solid #d1ddd1; border-radius:12px;
+    font-size:0.95rem; color:#1a2e1a; background:#f8fbf8; outline:none; transition:all 0.2s;
+}
+.usc-search-input:focus { border-color:var(--g600); box-shadow:0 0 0 4px rgba(34,145,63,0.12); background:#fff; }
+.usc-search-icon { position:absolute; left:14px; top:50%; transform:translateY(-50%); color:#94a3b8; pointer-events:none; }
+.usc-search-results {
+    position:absolute; top:52px; left:0; right:0; z-index:200;
+    background:#fff; border:2px solid #d1ddd1; border-radius:12px; overflow:hidden;
+    box-shadow:0 12px 40px rgba(13,61,33,0.12); display:none; max-height:360px; overflow-y:auto;
+}
+.usc-search-results.open { display:block; }
+.usc-sr-item {
+    display:flex; justify-content:space-between; gap:12px; padding:11px 16px; cursor:pointer;
+    border-bottom:1px solid #f0f4f0; transition:background 0.1s;
+}
+.usc-sr-item:last-child { border:none; }
+.usc-sr-item:hover, .usc-sr-item.active { background:var(--g50); }
+.usc-sr-main { display:flex; gap:12px; align-items:baseline; min-width:0; flex:1; }
+.usc-sr-sym { font-weight:700; font-family:monospace; color:#0d3d21; flex-shrink:0; }
+.usc-sr-name { color:#64748b; font-size:0.82rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.usc-sr-track {
+    flex-shrink:0; font-size:0.72rem; font-weight:700; padding:4px 10px; border-radius:8px;
+    border:1.5px solid #d1ddd1; background:#fff; color:var(--g700); cursor:pointer; transition:all 0.12s;
+}
+.usc-sr-track:hover { border-color:var(--g600); background:var(--g50); }
+.usc-sr-track.tracked { border-color:#cbd5e1; background:#f1f5f9; color:#64748b; cursor:default; }
+
+/* Tracked companies list */
+.usc-tracked-wrap { max-width:760px; margin:8px auto 60px; padding:0 20px; }
+.usc-tracked-head { display:flex; align-items:center; gap:10px; margin:0 0 14px; }
+.usc-tracked-head h2 { font-size:1.05rem; font-weight:800; color:#0d3d21; margin:0; }
+.usc-tracked-count {
+    font-size:0.72rem; font-weight:700; padding:2px 9px; border-radius:99px;
+    background:var(--g100); color:var(--g800);
+}
+/* WhatsApp number row */
+.usc-wa {
+    display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:12px 16px; margin-bottom:14px;
+    background:#f0faf2; border:1px solid #cce9d4; border-radius:12px;
+}
+.usc-wa-label { display:flex; align-items:center; gap:7px; font-size:0.84rem; font-weight:700; color:#0d3d21; }
+.usc-wa-input {
+    flex:1; min-width:170px; padding:9px 12px; border:1.5px solid #cbd5e1; border-radius:9px;
+    font-size:0.88rem; color:#1a2e1a; outline:none; background:#fff; transition:all 0.15s;
+}
+.usc-wa-input:focus { border-color:var(--g600); box-shadow:0 0 0 3px rgba(34,145,63,0.12); }
+.usc-wa-save {
+    padding:9px 18px; border-radius:9px; border:none; background:var(--g600); color:#fff;
+    font-size:0.82rem; font-weight:700; cursor:pointer; transition:all 0.15s;
+}
+.usc-wa-save:hover { background:var(--g700); }
+.usc-wa-status { font-size:0.76rem; font-weight:600; }
+.usc-wa-status.ok { color:var(--g700); }
+.usc-wa-status.err { color:#c0392b; }
+.usc-wa-hint { font-size:0.72rem; color:#64748b; flex-basis:100%; }
+
+.usc-tracked-list { display:flex; flex-direction:column; gap:8px; }
+.usc-tracked-item {
+    display:flex; align-items:center; gap:14px; padding:12px 16px; background:#fff;
+    border:1px solid #e9f0e9; border-radius:12px; box-shadow:0 1px 3px rgba(0,0,0,0.04); transition:all 0.12s;
+}
+.usc-tracked-item:hover { border-color:#cbe0cb; box-shadow:0 2px 10px rgba(13,61,33,0.07); }
+.usc-tracked-id { display:flex; flex-direction:column; gap:1px; min-width:0; flex:1; cursor:pointer; }
+.usc-tracked-id .sym { font-family:monospace; font-weight:700; color:#0d3d21; font-size:0.92rem; }
+.usc-tracked-id .nm { color:#64748b; font-size:0.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.usc-tracked-ex { font-size:0.7rem; color:#94a3b8; flex-shrink:0; }
+.usc-tracked-del {
+    flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px;
+    border-radius:8px; border:1.5px solid #f0d1d1; background:#fff; color:#c0392b; cursor:pointer; transition:all 0.12s;
+}
+.usc-tracked-del:hover { background:#fdecea; border-color:#e7a6a0; }
+.usc-tracked-empty {
+    text-align:center; color:#94a3b8; font-size:0.85rem; padding:28px 20px; background:#fafbfa;
+    border:1px dashed #d1ddd1; border-radius:12px;
+}
+
+.usc-chips { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-top:20px; }
+.usc-chip {
+    font-size:0.8rem; padding:6px 16px; border:1.5px solid #d1ddd1; border-radius:99px;
+    background:#fff; color:#4b5563; cursor:pointer; font-weight:600; transition:all 0.15s; text-decoration:none;
+}
+.usc-chip:hover { border-color:var(--g600); background:var(--g50); color:var(--g800); }
+
+/* Company detail page */
+.usc-detail { display:none; }
+.usc-detail.show { display:block; }
+.usc-back-btn {
+    display:inline-flex; align-items:center; gap:6px; padding:8px 16px; border-radius:10px;
+    background:#f0f4f0; color:#374151; border:1.5px solid #d1ddd1; cursor:pointer;
+    font-size:0.82rem; font-weight:600; margin-bottom:20px; transition:all 0.15s;
+}
+.usc-back-btn:hover { background:var(--g100); border-color:#aac4aa; }
+
+.usc-header-card {
+    background:#fff; border-radius:14px; box-shadow:0 1px 4px rgba(0,0,0,0.05), 0 4px 18px rgba(0,0,0,0.04);
+    border:1px solid #e9f0e9; padding:24px; margin-bottom:20px;
+}
+.usc-co-header { display:flex; flex-wrap:wrap; align-items:flex-start; gap:20px; }
+.usc-co-id h2 { font-size:1.4rem; margin:0 0 2px; font-weight:800; color:#0d3d21; letter-spacing:-0.02em; }
+.usc-co-ticker { font-family:monospace; color:#64748b; font-size:0.85rem; }
+.usc-co-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.usc-tag {
+    font-size:0.7rem; padding:3px 10px; border-radius:99px;
+    background:#f0f4f0; color:#64748b; border:1px solid #e9f0e9; font-weight:500;
+}
+.usc-co-price { margin-left:auto; text-align:right; }
+.usc-px { font-size:1.6rem; font-weight:800; font-family:monospace; color:#0d3d21; }
+.usc-chg { font-size:0.9rem; font-family:monospace; }
+.usc-pos { color:#16a34a; }
+.usc-neg { color:#dc2626; }
+.usc-dim { color:#64748b; }
+.usc-faint { color:#9ca3af; }
+
+/* Sub-nav */
+.usc-subnav {
+    position:sticky; top:64px; z-index:40; display:flex; gap:6px; flex-wrap:wrap;
+    padding:10px 0; background:#f4f7f4; border-bottom:2px solid #e9f0e9; margin-bottom:18px;
+}
+.usc-subnav a {
+    font-size:0.72rem; padding:5px 12px; border-radius:99px; background:#fff; font-weight:600;
+    border:1.5px solid #d1ddd1; color:#64748b; text-decoration:none; transition:all 0.15s;
+}
+.usc-subnav a:hover { border-color:var(--g600); color:var(--g800); }
+
+/* Sections */
+.usc-section {
+    background:#fff; border-radius:14px; box-shadow:0 1px 4px rgba(0,0,0,0.05), 0 4px 18px rgba(0,0,0,0.04);
+    border:1px solid #e9f0e9; padding:20px; margin-bottom:18px; scroll-margin-top:120px;
+}
+.usc-section h3 {
+    font-size:0.72rem; text-transform:uppercase; letter-spacing:0.08em; color:#6b7a6b;
+    margin:0 0 14px; font-weight:700;
+}
+.usc-grid2 { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-bottom:18px; }
+@media(max-width:820px) { .usc-grid2 { grid-template-columns:1fr; } .usc-co-price { margin-left:0; text-align:left; } }
+.usc-grid2 > .usc-section { margin-bottom:0; }
+
+/* Tile grid */
+.usc-tile-grid {
+    display:grid; grid-template-columns:repeat(auto-fill, minmax(150px,1fr));
+    gap:1px; background:#e9f0e9; border:1px solid #e9f0e9; border-radius:10px; overflow:hidden;
+}
+.usc-tile { background:#fff; padding:12px 14px; }
+.usc-tile-label { font-size:0.65rem; color:#6b7a6b; text-transform:uppercase; letter-spacing:0.04em; font-weight:600; }
+.usc-tile-value { font-size:1.05rem; font-weight:700; font-family:monospace; margin-top:2px; color:#0d3d21; }
+.usc-tile-group-title { font-size:0.65rem; color:#9ca3af; text-transform:uppercase; letter-spacing:0.08em; margin:14px 0 6px; font-weight:700; }
+
+/* Toggle buttons */
+.usc-toggle { display:inline-flex; border:1.5px solid #d1ddd1; border-radius:10px; overflow:hidden; }
+.usc-toggle button {
+    background:#fff; color:#64748b; border:none; padding:7px 14px; cursor:pointer;
+    font-size:0.78rem; font-weight:600; transition:all 0.15s;
+}
+.usc-toggle button:hover { background:var(--g50); }
+.usc-toggle button.active { background:var(--g800); color:#fff; }
+
+/* Tables */
+.usc-tbl-wrap { overflow-x:auto; }
+table.usc-fin { width:100%; border-collapse:collapse; font-size:0.8rem; }
+table.usc-fin th, table.usc-fin td { padding:8px 12px; text-align:right; white-space:nowrap; border-bottom:1px solid #f0f4f0; }
+table.usc-fin th:first-child, table.usc-fin td:first-child { text-align:left; position:sticky; left:0; background:#fff; z-index:1; }
+table.usc-fin thead th { color:#6b7a6b; font-weight:700; font-size:0.68rem; text-transform:uppercase; background:#f8fbf8; }
+table.usc-fin td.num { font-family:monospace; font-weight:500; }
+table.usc-fin tbody tr:hover td { background:#f7faf7; }
+table.usc-fin tr.subtotal td { font-weight:700; border-top:2px solid #e9f0e9; }
+
+/* Scrollable container */
+.usc-scroll-box { max-height:380px; overflow-y:auto; border:1px solid #e9f0e9; border-radius:10px; }
+.usc-scroll-box table.usc-fin thead th { position:sticky; top:0; background:#f8fbf8; z-index:2; }
+
+/* Analyst row */
+.usc-analyst-row { display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid #f0f4f0; }
+.usc-analyst-row:last-child { border:none; }
+.usc-analyst-row .who { flex:1; min-width:0; }
+.usc-analyst-row .firm { font-weight:700; font-size:0.85rem; color:#0d3d21; }
+.usc-analyst-row .meta { font-size:0.75rem; color:#64748b; }
+
+/* Pills */
+.usc-pill { font-size:0.68rem; padding:2px 10px; border-radius:99px; font-weight:700; display:inline-block; }
+.usc-pill.green { background:#dcfce7; color:#15803d; }
+.usc-pill.red { background:#fee2e2; color:#b91c1c; }
+.usc-pill.amber { background:#fef3c7; color:#92400e; }
+
+/* News */
+.usc-news-item { padding:10px 0; border-bottom:1px solid #f0f4f0; }
+.usc-news-item:last-child { border:none; }
+.usc-news-item a { color:var(--g800); font-weight:600; font-size:0.85rem; text-decoration:none; }
+.usc-news-item a:hover { text-decoration:underline; }
+.usc-news-item .src { font-size:0.72rem; color:#9ca3af; margin-top:2px; }
+
+/* Loading / error states */
+.usc-loading { color:#64748b; padding:20px; text-align:center; font-size:0.85rem; }
+.usc-error { color:#dc2626; padding:14px; background:#fef2f2; border:1px solid #fecaca; border-radius:10px; font-size:0.85rem; }
+.usc-empty { color:#9ca3af; padding:20px; text-align:center; font-size:0.85rem; }
+
+/* KV list */
+.usc-kv { display:grid; grid-template-columns:auto 1fr; gap:4px 18px; font-size:0.82rem; }
+.usc-kv dt { color:#9ca3af; }
+.usc-kv dd { margin:0; text-align:right; color:#334155; }
+
+/* Next call banner */
+.usc-next-call {
+    display:flex; flex-wrap:wrap; gap:16px; align-items:center;
+    background:#f0fdf4; border:1.5px solid #bbf7d0; border-radius:10px;
+    padding:12px 16px; margin-bottom:14px;
+}
+
+/* Description */
+.usc-desc { color:#64748b; line-height:1.7; max-width:80ch; font-size:0.85rem; }
+
+/* Chart container */
+.usc-chart-wrap { position:relative; height:280px; margin-top:10px; }
+
+/* Filter tags */
+.usc-filter-tags { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+.usc-filter-tag {
+    font-size:0.72rem; padding:5px 12px; border-radius:99px; background:#f0f4f0;
+    color:#64748b; border:1px solid #e9f0e9; cursor:pointer; font-weight:600; transition:all 0.15s;
+}
+.usc-filter-tag:hover { border-color:var(--g600); color:var(--g800); }
+.usc-filter-tag.active { background:var(--g800); color:#fff; border-color:var(--g800); }
+
+.usc-flex-between { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+
+/* Metric chips styling for Financials charts */
+.usc-metric-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    padding: 6px 12px;
+    border: 1.5px solid #d1ddd1;
+    border-radius: 99px;
+    background: #fff;
+    color: #4b5563;
+    cursor: pointer;
+    font-weight: 600;
+    transition: all 0.15s;
+    user-select: none;
+}
+.usc-metric-chip:hover {
+    border-color: var(--g600);
+    background: var(--g50);
+}
+.usc-metric-chip.active {
+    background: #f0fdf4;
+    border-color: var(--g600);
+    color: var(--g800);
+}
+.usc-metric-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+}
+
+/* Earnings-call transcripts */
+.usc-tx-head { font-size:0.8rem; font-weight:700; color:#0d3d21; margin:18px 0 8px; }
+.usc-tx-chips { display:flex; flex-wrap:wrap; gap:8px; }
+.usc-tx-chip {
+    font-size:0.78rem; font-weight:600; padding:6px 13px; border-radius:9px;
+    border:1.5px solid #d1ddd1; background:#fff; color:var(--g800); cursor:pointer; transition:all 0.12s;
+}
+.usc-tx-chip:hover { border-color:var(--g600); background:var(--g50); }
+
+/* Transcript modal */
+.usc-modal {
+    position:fixed; inset:0; z-index:1000; display:none; align-items:center; justify-content:center;
+    background:rgba(13,61,33,0.45); padding:24px;
+}
+.usc-modal.open { display:flex; }
+.usc-modal-box {
+    background:#fff; border-radius:16px; width:min(780px,100%); max-height:88vh; display:flex; flex-direction:column;
+    box-shadow:0 24px 80px rgba(0,0,0,0.3); overflow:hidden;
+}
+.usc-modal-head {
+    display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding:18px 24px;
+    border-bottom:1px solid #e9f0e9; background:#f8fbf8; flex-shrink:0;
+}
+.usc-modal-head h3 { margin:0; font-size:1.02rem; font-weight:800; color:#0d3d21; }
+.usc-modal-sub { font-size:0.74rem; color:#64748b; margin-top:3px; font-weight:600; }
+.usc-modal-close {
+    border:none; background:#f0f4f0; width:32px; height:32px; border-radius:8px; cursor:pointer;
+    font-size:1.1rem; color:#374151; line-height:1; transition:all 0.12s; flex-shrink:0;
+}
+.usc-modal-close:hover { background:var(--g100); }
+.usc-modal-body {
+    padding:22px 26px; overflow-y:auto; font-size:0.9rem; line-height:1.72; color:#293241;
+}
+/* Transcript reader — speaker turns */
+.usc-turn { margin:0 0 20px; padding-left:15px; border-left:3px solid #d7e6da; }
+.usc-turn.op { border-left-color:#dbe3ea; }
+.usc-turn-spk {
+    font-weight:800; color:#0d3d21; font-size:0.8rem; margin-bottom:6px;
+    text-transform:uppercase; letter-spacing:0.03em;
+}
+.usc-turn.op .usc-turn-spk { color:#7c8794; font-weight:700; }
+.usc-turn-txt p { margin:0 0 10px; }
+.usc-turn-txt p:last-child { margin-bottom:0; }
+
+/* Market-scope note (non-US listings) */
+.usc-market-note {
+    display:flex; align-items:flex-start; gap:9px; padding:11px 16px; margin-bottom:18px;
+    background:#fffaf0; border:1px solid #f0e0bf; border-radius:11px; color:#8a6d2f; font-size:0.8rem; line-height:1.5;
+}
+
+/* Press releases */
+.usc-press-item { padding:12px 0; border-bottom:1px solid #f0f4f0; }
+.usc-press-item:last-child { border:none; }
+.usc-press-item .pr-title { color:var(--g800); font-weight:700; font-size:0.88rem; text-decoration:none; }
+.usc-press-item .pr-title:hover { text-decoration:underline; }
+.usc-press-item .pr-meta { font-size:0.72rem; color:#9ca3af; margin:3px 0; }
+.usc-press-item .pr-text { font-size:0.82rem; color:#475569; margin-top:4px; }
+</style>
+
+<!-- ── Home / Search view ── -->
+<div id="uscHome">
+    <div class="usc-hero">
+        <h1>🇺🇸 U.S. Equity Research</h1>
+        <p>Search any U.S. listed company for a single-page deep dive — fundamentals, valuation, estimates, earnings, and price performance.</p>
+        <div class="usc-search-wrap" id="uscSearchWrap">
+            <i data-lucide="search" class="usc-search-icon" style="width:18px;height:18px;"></i>
+            <input type="text" class="usc-search-input" id="uscSearchInput"
+                   placeholder="Search ticker or company (e.g. AAPL, Microsoft, NVDA)"
+                   autocomplete="off">
+            <div class="usc-search-results" id="uscSearchResults"></div>
+        </div>
+        <div class="usc-chips" id="uscChips">
+            <a class="usc-chip" onclick="uscLoadCompany('AAPL')">AAPL</a>
+            <a class="usc-chip" onclick="uscLoadCompany('MSFT')">MSFT</a>
+            <a class="usc-chip" onclick="uscLoadCompany('NVDA')">NVDA</a>
+            <a class="usc-chip" onclick="uscLoadCompany('GOOGL')">GOOGL</a>
+            <a class="usc-chip" onclick="uscLoadCompany('AMZN')">AMZN</a>
+            <a class="usc-chip" onclick="uscLoadCompany('META')">META</a>
+            <a class="usc-chip" onclick="uscLoadCompany('TSLA')">TSLA</a>
+            <a class="usc-chip" onclick="uscLoadCompany('JPM')">JPM</a>
+        </div>
+    </div>
+
+    <!-- My tracked companies -->
+    <div class="usc-tracked-wrap" id="uscTrackedWrap">
+        <div class="usc-tracked-head">
+            <h2>📌 My Tracked Companies</h2>
+            <span class="usc-tracked-count" id="uscTrackedCount">0</span>
+        </div>
+        <div class="usc-wa">
+            <span class="usc-wa-label">
+                <i data-lucide="message-circle" style="width:16px;height:16px;color:#22913f;"></i>
+                WhatsApp for reports
+            </span>
+            <input type="tel" class="usc-wa-input" id="uscWaInput"
+                   placeholder="e.g. +91 98765 43210" autocomplete="off">
+            <button class="usc-wa-save" onclick="uscSaveWhatsapp()">Save</button>
+            <span class="usc-wa-status" id="uscWaStatus"></span>
+            <span class="usc-wa-hint">Tracked-company reports will be sent to this number. Saved with every tracked entry.</span>
+        </div>
+        <div class="usc-tracked-list" id="uscTrackedList"></div>
+    </div>
+</div>
+
+<!-- ── Company Detail view ── -->
+<div id="uscDetail" class="usc-detail">
+    <button class="usc-back-btn" onclick="uscShowHome()">
+        <i data-lucide="arrow-left" style="width:14px;height:14px;"></i> Back to Search
+    </button>
+
+    <!-- Header -->
+    <div class="usc-header-card" id="uscCompanyHeader"></div>
+
+    <!-- Sub-nav -->
+    <nav class="usc-subnav">
+        <a href="#usc-overview">Overview</a>
+        <a href="#usc-metrics">Key Metrics</a>
+        <a href="#usc-price">Price</a>
+        <a href="#usc-financials">Financials</a>
+        <a href="#usc-segments">Segments</a>
+        <a href="#usc-geographic">Geographic</a>
+        <a href="#usc-estimates">Estimates</a>
+        <a href="#usc-analysts">Analysts</a>
+        <a href="#usc-institutional">13F</a>
+        <a href="#usc-earnings">Earnings</a>
+        <a href="#usc-calls">Calls</a>
+        <a href="#usc-actions">Dividends</a>
+        <a href="#usc-filings">Filings</a>
+        <a href="#usc-peers">Peers</a>
+        <a href="#usc-news">News</a>
+        <a href="#usc-press">Press</a>
+    </nav>
+
+    <div id="uscMarketNote" style="display:none;"></div>
+
+    <!-- Content sections -->
+    <div id="uscOverviewSection"></div>
+    <div id="uscMetricsSection"></div>
+    <div id="uscPriceSection"></div>
+    <div id="uscFinancialsSection"></div>
+    <div id="uscSegmentsSection"></div>
+    <div id="uscGeographicSection"></div>
+    <div id="uscEstimatesSection"></div>
+    <div id="uscAnalystsSection"></div>
+    <div id="uscInstitutionalSection"></div>
+    <div id="uscEarningsSection"></div>
+    <div id="uscCallsSection"></div>
+    <div id="uscActionsSection"></div>
+    <div id="uscFilingsSection"></div>
+    <div id="uscPeersSection"></div>
+    <div id="uscNewsSection"></div>
+    <div id="uscPressSection"></div>
+
+    <p class="usc-faint" style="font-size:0.72rem;text-align:center;margin:30px 0;">
+        Data via Financial Modeling Prep. Figures are convenience-grade — verify against source filings before publishing.
+    </p>
+</div>
+
+<!-- Transcript modal -->
+<div class="usc-modal" id="uscTxModal" onclick="if(event.target===this)uscCloseTranscript()">
+    <div class="usc-modal-box">
+        <div class="usc-modal-head">
+            <div>
+                <h3 id="uscTxTitle">Earnings Call Transcript</h3>
+                <div class="usc-modal-sub" id="uscTxSub"></div>
+            </div>
+            <button class="usc-modal-close" onclick="uscCloseTranscript()">✕</button>
+        </div>
+        <div class="usc-modal-body" id="uscTxBody"></div>
+    </div>
+</div>
+
+<script>
+// ── Formatting helpers ──
+function uscFmtNum(v, d=2) {
+    const n = Number(v);
+    if (v===null||v===undefined||isNaN(n)) return '—';
+    return n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+}
+function uscFmtAbbr(v) {
+    const n=Number(v); if(v===null||v===undefined||isNaN(n)) return '—';
+    const a=Math.abs(n);
+    if(a>=1e12) return (n/1e12).toFixed(2)+'T';
+    if(a>=1e9) return (n/1e9).toFixed(2)+'B';
+    if(a>=1e6) return (n/1e6).toFixed(2)+'M';
+    if(a>=1e3) return (n/1e3).toFixed(2)+'K';
+    return n.toFixed(0);
+}
+function uscFmtMoney(v) { const n=Number(v); if(v===null||v===undefined||isNaN(n)) return '—'; return '$'+uscFmtAbbr(n); }
+function uscFmtPct(v,d=1) {
+    const n=Number(v); if(v===null||v===undefined||isNaN(n)) return '—';
+    const p = Math.abs(n)<=1.5 ? n*100 : n;
+    return p.toFixed(d)+'%';
+}
+function uscFmtPctRaw(v,d=1) { const n=Number(v); if(v===null||v===undefined||isNaN(n)) return '—'; return n.toFixed(d)+'%'; }
+function uscFmtDate(v) {
+    if(!v) return '—';
+    const d=new Date(String(v)); if(isNaN(d.getTime())) return String(v);
+    return d.toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'});
+}
+function uscFmtFiscal(r) {
+    if(r?.fiscalYear && r?.period && r.period!=='FY') return r.period+' '+r.fiscalYear;
+    if(r?.fiscalYear) return String(r.fiscalYear);
+    if(r?.calendarYear) return String(r.calendarYear);
+    if(r?.date) return String(r.date).slice(0,4);
+    return '—';
+}
+
+const USC_API = '/us-companies/api';
+let uscCurrentSymbol = '';
+let uscPriceChart = null;
+let uscSegmentChart = null;
+let uscGeoChart = null;
+
+// ── API helper ──
+async function uscFetch(path, opts) {
+    const res = await fetch(USC_API + path, opts);
+    if (!res.ok) { const b = await res.json().catch(()=>({})); throw new Error(b.error||`Request failed: ${res.status}`); }
+    return res.json();
+}
+
+// ── Search ──
+let uscSearchTimeout = null;
+let uscSearchResults = [];
+let uscSearchActive = 0;
+let uscTracked = new Set();   // symbols the user currently tracks
+
+document.getElementById('uscSearchInput').addEventListener('input', function(e) {
+    const q = e.target.value.trim();
+    clearTimeout(uscSearchTimeout);
+    if (q.length < 1) { uscCloseSearch(); return; }
+    uscSearchTimeout = setTimeout(async () => {
+        try {
+            uscSearchResults = await uscFetch('/search?q='+encodeURIComponent(q));
+            uscSearchActive = 0;
+            uscRenderSearch();
+        } catch(e) { uscCloseSearch(); }
+    }, 80);
+});
+
+document.getElementById('uscSearchInput').addEventListener('keydown', function(e) {
+    if (!uscSearchResults.length) {
+        if (e.key==='Enter' && e.target.value.trim()) uscLoadCompany(e.target.value.trim().toUpperCase());
+        return;
+    }
+    if (e.key==='ArrowDown') { e.preventDefault(); uscSearchActive=(uscSearchActive+1)%uscSearchResults.length; uscRenderSearch(); }
+    else if (e.key==='ArrowUp') { e.preventDefault(); uscSearchActive=(uscSearchActive-1+uscSearchResults.length)%uscSearchResults.length; uscRenderSearch(); }
+    else if (e.key==='Enter') { e.preventDefault(); uscLoadCompany(uscSearchResults[uscSearchActive].symbol); }
+    else if (e.key==='Escape') uscCloseSearch();
+});
+
+document.addEventListener('click', function(e) {
+    if (!document.getElementById('uscSearchWrap').contains(e.target)) uscCloseSearch();
+});
+
+function uscRenderSearch() {
+    const el = document.getElementById('uscSearchResults');
+    if (!uscSearchResults.length) { uscCloseSearch(); return; }
+    el.innerHTML = uscSearchResults.map((r,i) => {
+        const isTracked = uscTracked.has(r.symbol);
+        const btn = isTracked
+            ? `<button class="usc-sr-track tracked" disabled>✓ Tracked</button>`
+            : `<button class="usc-sr-track" onmousedown="event.stopPropagation();event.preventDefault();uscTrackCompany(${i})">+ Track</button>`;
+        return `<div class="usc-sr-item${i===uscSearchActive?' active':''}" data-idx="${i}"
+              onmouseenter="uscSetActive(${i})"
+              onmousedown="event.preventDefault();uscLoadCompany('${r.symbol}')">
+            <span class="usc-sr-main">
+                <span class="usc-sr-sym">${r.symbol}</span>
+                <span class="usc-sr-name">${r.name||''}${uscVenue(r)}</span>
+            </span>
+            ${btn}
+        </div>`;
+    }).join('');
+    el.classList.add('open');
+}
+
+// Turn a 2-letter country code into a flag emoji ('IN' -> 🇮🇳).
+function uscFlag(cc) {
+    if (!cc || cc.length !== 2) return '';
+    return String.fromCodePoint(...[...cc.toUpperCase()].map(c => 127397 + c.charCodeAt(0)));
+}
+// " · 🇮🇳 NSE" style venue suffix for a search result.
+function uscVenue(r) {
+    if (!r.exchange) return '';
+    const flag = uscFlag(r.country);
+    return ' · ' + (flag ? flag + ' ' : '') + r.exchange;
+}
+
+// Update the highlighted row WITHOUT rebuilding the dropdown, so the element
+// being clicked is never destroyed mid-interaction.
+function uscSetActive(i) {
+    uscSearchActive = i;
+    const el = document.getElementById('uscSearchResults');
+    el.querySelectorAll('.usc-sr-item').forEach(node => {
+        node.classList.toggle('active', Number(node.dataset.idx) === i);
+    });
+}
+
+function uscCloseSearch() {
+    document.getElementById('uscSearchResults').classList.remove('open');
+    uscSearchResults = [];
+}
+
+// ── WhatsApp number (per-user) ──
+async function uscLoadWhatsapp() {
+    try {
+        const d = await uscFetch('/whatsapp');
+        document.getElementById('uscWaInput').value = d.whatsapp_number || '';
+    } catch(e) {}
+}
+
+async function uscSaveWhatsapp() {
+    const num = document.getElementById('uscWaInput').value;
+    const st = document.getElementById('uscWaStatus');
+    st.textContent = 'Saving…'; st.className = 'usc-wa-status';
+    try {
+        const d = await uscFetch('/whatsapp', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({whatsapp_number: num}),
+        });
+        document.getElementById('uscWaInput').value = d.whatsapp_number || '';
+        st.textContent = d.whatsapp_number ? '✓ Saved' : '✓ Cleared';
+        st.className = 'usc-wa-status ok';
+    } catch(e) {
+        st.textContent = e.message;
+        st.className = 'usc-wa-status err';
+    }
+    setTimeout(() => { st.textContent = ''; }, 4000);
+}
+
+// ── Tracking (per-user watchlist) ──
+let uscTrackedItems = [];
+
+async function uscLoadTracked() {
+    try {
+        uscTrackedItems = await uscFetch('/tracked');
+        uscTracked = new Set(uscTrackedItems.map(c => c.symbol));
+    } catch(e) { uscTrackedItems = []; }
+    uscRenderTracked();
+}
+
+function uscRenderTracked() {
+    const list = document.getElementById('uscTrackedList');
+    const count = document.getElementById('uscTrackedCount');
+    if (count) count.textContent = uscTrackedItems.length;
+    if (!list) return;
+    if (!uscTrackedItems.length) {
+        list.innerHTML = '<div class="usc-tracked-empty">No companies tracked yet. Search above and hit “+ Track” to add one.</div>';
+        return;
+    }
+    list.innerHTML = uscTrackedItems.map(c => `
+        <div class="usc-tracked-item">
+            <span class="usc-tracked-id" onclick="uscLoadCompany('${c.symbol}')">
+                <span class="sym">${c.symbol}</span>
+                <span class="nm">${c.name||''}</span>
+            </span>
+            ${c.exchange?`<span class="usc-tracked-ex">${c.exchange}</span>`:''}
+            <button class="usc-tracked-del" title="Remove from list"
+                    onclick="uscUntrack('${c.symbol}')">
+                <i data-lucide="trash-2" style="width:15px;height:15px;"></i>
+            </button>
+        </div>`).join('');
+    if (window.lucide) lucide.createIcons();
+}
+
+async function uscTrackCompany(i) {
+    const r = uscSearchResults[i];
+    if (!r || uscTracked.has(r.symbol)) return;
+    uscTracked.add(r.symbol);          // optimistic
+    uscRenderSearch();
+    try {
+        await uscFetch('/tracked', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({symbol: r.symbol, name: r.name, exchange: r.exchange}),
+        });
+        await uscLoadTracked();
+    } catch(e) {
+        uscTracked.delete(r.symbol);   // roll back on failure
+        uscRenderSearch();
+        alert('Could not add company: ' + e.message);
+    }
+}
+
+async function uscUntrack(symbol) {
+    try {
+        await uscFetch('/tracked/' + encodeURIComponent(symbol), {method: 'DELETE'});
+        uscTracked.delete(symbol);
+        await uscLoadTracked();
+    } catch(e) { alert('Could not remove company: ' + e.message); }
+}
+
+// ── Navigation ──
+function uscShowHome() {
+    document.getElementById('uscHome').style.display = '';
+    document.getElementById('uscDetail').classList.remove('show');
+    uscCurrentSymbol = '';
+}
+
+function uscShowDetail() {
+    document.getElementById('uscHome').style.display = 'none';
+    document.getElementById('uscDetail').classList.add('show');
+}
+
+// ── Load Company ──
+async function uscLoadCompany(symbol) {
+    if (!symbol) return;
+    uscCloseSearch();
+    document.getElementById('uscSearchInput').value = '';
+    uscCurrentSymbol = symbol.toUpperCase();
+    const reqSym = uscCurrentSymbol;   // guards against a later navigation
+    uscShowDetail();
+
+    if (uscFinancialsChart) {
+        uscFinancialsChart.destroy();
+        uscFinancialsChart = null;
+    }
+    uscSelectedMetrics = {};
+
+    // Show loading in header
+    document.getElementById('uscCompanyHeader').innerHTML = '<div class="usc-loading">Loading '+uscCurrentSymbol+'…</div>';
+    // Clear sections
+    ['Overview','Metrics','Price','Financials','Segments','Geographic','Estimates','Analysts','Institutional','Earnings','Calls','Actions','Filings','Peers','News','Press']
+        .forEach(s => document.getElementById('usc'+s+'Section').innerHTML = '');
+    uscTxHTML = '';   // clear any previous company's transcript chips
+
+    try {
+        const data = await uscFetch('/company/'+reqSym+'/overview');
+        if (uscCurrentSymbol !== reqSym) return;   // user navigated away meanwhile
+        if (!data?.profile && !data?.quote) {
+            document.getElementById('uscCompanyHeader').innerHTML = '<div class="usc-empty">No data for "'+uscCurrentSymbol+'". Check the ticker.</div>';
+            return;
+        }
+        uscRenderHeader(data);
+        uscRenderOverview(data);
+        uscRenderMetrics(data);
+
+        // Market scope: SEC filings, 13F, press releases, news & transcripts
+        // are US-coverage only in FMP. For non-US listings (suffixed symbols
+        // like RELIANCE.NS) hide those sections instead of showing them empty.
+        const isUS = !reqSym.includes('.') ||
+                     (data.profile && data.profile.country === 'US');
+        // Non-US companies with a US-listed ADR get the full US datasets via it.
+        const usListing = data.usListing || null;
+        const showUS = isUS || !!usListing;
+        uscApplyMarketScope(showUS, isUS, usListing);
+
+        // Fire off remaining sections in parallel
+        uscLoadPrice();
+        uscLoadStatements('income','annual');
+        uscLoadSegments('product');
+        uscLoadSegments('geographic');
+        uscLoadEstimates();
+        uscLoadAnalystActivity();
+        uscLoadEarnings();
+        uscLoadDividends();
+        uscLoadSplits();
+        uscLoadPeers();
+        uscLoadNews();   // works for all markets (FMP for US, Google News fallback otherwise)
+        if (showUS) {    // US listing, or non-US with a US ADR
+            uscLoadInstitutional();
+            uscLoadFilings();
+            uscLoadPress();
+            uscLoadTranscripts(reqSym);
+        }
+        // Re-init Lucide icons
+        if (window.lucide) lucide.createIcons();
+    } catch(err) {
+        document.getElementById('uscCompanyHeader').innerHTML = '<div class="usc-error">Failed to load '+uscCurrentSymbol+': '+err.message+'</div>';
+    }
+}
+
+// ── Market scope (US-only datasets) ──
+// FMP's SEC filings, 13F, press releases, news & earnings transcripts cover
+// US listings only. Hide those sections (and their sub-nav links) for non-US
+// companies so the page shows what's actually available, not empty shells.
+function uscApplyMarketScope(show, isUS, usListing) {
+    const usOnly = [
+        ['usc-filings', 'uscFilingsSection'],
+        ['usc-institutional', 'uscInstitutionalSection'],
+        ['usc-press', 'uscPressSection'],
+    ];
+    for (const [anchor, sectionId] of usOnly) {
+        const nav = document.querySelector('.usc-subnav a[href="#'+anchor+'"]');
+        if (nav) nav.style.display = show ? '' : 'none';
+        const sec = document.getElementById(sectionId);
+        if (sec) { sec.style.display = show ? '' : 'none'; if (!show) sec.innerHTML = ''; }
+    }
+    const note = document.getElementById('uscMarketNote');
+    if (!note) return;
+    if (isUS) {
+        note.style.display = 'none'; note.innerHTML = '';
+    } else if (usListing) {
+        note.style.display = '';
+        note.innerHTML = '<div class="usc-market-note"><span>🌐</span><span>'
+            + '<b>Non-US listing.</b> Price &amp; fundamentals are from the local exchange. '
+            + 'Analyst ratings, earnings-call transcripts, corporate filings (incl. 6-K / 20-F) '
+            + 'and institutional (13F) holdings are shown from this company’s US-listed ADR '
+            + '(<b>' + usListing + '</b>).</span></div>';
+    } else {
+        note.style.display = '';
+        note.innerHTML = '<div class="usc-market-note"><span>🌐</span><span>'
+            + '<b>Non-US listing.</b> Fundamentals, valuation, estimates, price history, peers, '
+            + 'dividends and news are available. This company has no US-listed ADR, so analyst '
+            + 'ratings, transcripts, corporate filings and 13F holdings aren’t available from '
+            + 'the data provider.</span></div>';
+    }
+}
+
+// ── Render Header ──
+function uscRenderHeader(data) {
+    const p = data?.profile || {};
+    const q = data?.quote || {};
+    const price = q.price ?? p.price;
+    const chg = q.change;
+    const chgPct = q.changePercentage ?? q.changesPercentage;
+    const up = (chgPct??0)>=0;
+
+    let tags = '';
+    if (p.sector) tags += `<span class="usc-tag">${p.sector}</span>`;
+    if (p.industry) tags += `<span class="usc-tag">${p.industry}</span>`;
+    if (p.country) tags += `<span class="usc-tag">${p.country}</span>`;
+    if (p.ceo) tags += `<span class="usc-tag">CEO: ${p.ceo}</span>`;
+    if (p.fullTimeEmployees) tags += `<span class="usc-tag">${uscFmtNum(p.fullTimeEmployees,0)} employees</span>`;
+
+    document.getElementById('uscCompanyHeader').innerHTML = `
+    <div class="usc-co-header">
+        <div class="usc-co-id">
+            <h2>${p.companyName||data?.symbol||''}</h2>
+            <div class="usc-co-ticker">${data?.symbol||''} · ${p.exchange||p.exchangeShortName||'—'}${p.currency?' · '+p.currency:''}</div>
+            <div class="usc-co-tags">${tags}</div>
+        </div>
+        <div class="usc-co-price">
+            <div class="usc-px">${price!=null?'$'+uscFmtNum(price):'—'}</div>
+            ${chgPct!=null?`<div class="usc-chg ${up?'usc-pos':'usc-neg'}">${up?'▲':'▼'} ${uscFmtNum(Math.abs(chg??0))} (${uscFmtPctRaw(Math.abs(chgPct))})</div>`:''}
+            <div class="usc-dim" style="font-size:0.78rem;margin-top:4px;">Mkt Cap ${uscFmtMoney(q.marketCap??p.marketCap)}</div>
+        </div>
+    </div>`;
+}
+
+// ── Overview ──
+function uscRenderOverview(data) {
+    const p = data?.profile || {};
+    if (!p.description && !p.website) { document.getElementById('uscOverviewSection').innerHTML=''; return; }
+    document.getElementById('uscOverviewSection').innerHTML = `
+    <div class="usc-grid2" id="usc-overview">
+        <div class="usc-section"><h3>Business Overview</h3><p class="usc-desc">${p.description||'No description available.'}</p></div>
+        <div class="usc-section"><h3>Company Facts</h3>
+            <dl class="usc-kv">
+                <dt>Sector</dt><dd>${p.sector||'—'}</dd>
+                <dt>Industry</dt><dd>${p.industry||'—'}</dd>
+                <dt>Country</dt><dd>${p.country||'—'}</dd>
+                <dt>Exchange</dt><dd>${p.exchange||p.exchangeShortName||'—'}</dd>
+                <dt>IPO Date</dt><dd>${uscFmtDate(p.ipoDate)}</dd>
+                <dt>CEO</dt><dd>${p.ceo||'—'}</dd>
+                <dt>Beta</dt><dd>${p.beta??'—'}</dd>
+                <dt>CIK</dt><dd>${p.cik||'—'}</dd>
+                <dt>Website</dt><dd>${p.website?'<a href="'+p.website+'" target="_blank" rel="noreferrer">'+p.website.replace(/^https?:\/\//,'')+'</a>':'—'}</dd>
+            </dl>
+        </div>
+    </div>`;
+}
+
+// ── Key Metrics ──
+function uscRenderMetrics(data) {
+    const km = data?.keyMetrics||{};
+    const r = data?.ratios||{};
+    const sc = data?.scores||{};
+    const pt = data?.priceTarget||{};
+    const q = data?.quote||{};
+
+    const k = (b) => km[b+'TTM']??km[b];
+    const rt = (b) => r[b+'TTM']??r[b];
+
+    const price = q.price??data?.profile?.price;
+    const upside = pt?.targetConsensus && price ? ((pt.targetConsensus-price)/price)*100 : null;
+
+    const groups = [
+        {title:'Valuation', tiles:[
+            ['Market Cap',uscFmtMoney(km.marketCap??q.marketCap)],['Enterprise Value',uscFmtMoney(k('enterpriseValue'))],
+            ['P/E',uscFmtNum(rt('priceToEarningsRatio')??q.pe)],['PEG',uscFmtNum(rt('priceToEarningsGrowthRatio'))],
+            ['EV / EBITDA',uscFmtNum(k('evToEBITDA'))],['EV / Sales',uscFmtNum(k('evToSales'))],
+            ['EV / FCF',uscFmtNum(k('evToFreeCashFlow'))],['P / FCF',uscFmtNum(rt('priceToFreeCashFlowRatio'))],
+            ['P / B',uscFmtNum(rt('priceToBookRatio'))],['P / S',uscFmtNum(rt('priceToSalesRatio'))],
+            ['FCF Yield',uscFmtPct(k('freeCashFlowYield'))],['Earnings Yield',uscFmtPct(k('earningsYield'))],
+        ]},
+        {title:'Profitability & Returns', tiles:[
+            ['Gross Margin',uscFmtPct(rt('grossProfitMargin'))],['Oper. Margin',uscFmtPct(rt('operatingProfitMargin'))],
+            ['EBITDA Margin',uscFmtPct(rt('ebitdaMargin'))],['Net Margin',uscFmtPct(rt('netProfitMargin'))],
+            ['ROE',uscFmtPct(k('returnOnEquity')??rt('returnOnEquity'))],['ROIC',uscFmtPct(k('returnOnInvestedCapital'))],
+            ['ROCE',uscFmtPct(k('returnOnCapitalEmployed'))],['ROA',uscFmtPct(k('returnOnAssets')??rt('returnOnAssets'))],
+        ]},
+        {title:'Leverage & Liquidity', tiles:[
+            ['Debt / Equity',uscFmtNum(rt('debtToEquityRatio'))],['Net Debt / EBITDA',uscFmtNum(k('netDebtToEBITDA'))],
+            ['Current Ratio',uscFmtNum(rt('currentRatio')??k('currentRatio'))],['Quick Ratio',uscFmtNum(rt('quickRatio'))],
+            ['Interest Cover',uscFmtNum(rt('interestCoverageRatio'))],['Income Quality',uscFmtNum(k('incomeQuality'))],
+        ]},
+        {title:'Income & Risk Scores', tiles:[
+            ['Dividend Yield',uscFmtPct(rt('dividendYield'))],['Payout Ratio',uscFmtPct(rt('dividendPayoutRatio'))],
+            ['Altman Z',uscFmtNum(sc.altmanZScore,2)],['Piotroski F',sc.piotroskiScore!=null?sc.piotroskiScore+' / 9':'—'],
+        ]},
+        {title:'Street Sentiment', tiles:[
+            ['Target (Consensus)',pt.targetConsensus?'$'+uscFmtNum(pt.targetConsensus):'—'],
+            ['Implied Upside',upside!=null?uscFmtPctRaw(upside):'—'],
+            ['Target High',pt.targetHigh?'$'+uscFmtNum(pt.targetHigh):'—'],
+            ['Target Low',pt.targetLow?'$'+uscFmtNum(pt.targetLow):'—'],
+        ]},
+    ];
+
+    let html = '<div class="usc-section" id="usc-metrics"><h3>Key Metrics Dashboard</h3>';
+    for (const g of groups) {
+        html += `<div class="usc-tile-group-title">${g.title}</div><div class="usc-tile-grid">`;
+        for (const [label,val] of g.tiles) {
+            html += `<div class="usc-tile"><div class="usc-tile-label">${label}</div><div class="usc-tile-value">${val}</div></div>`;
+        }
+        html += '</div>';
+    }
+    html += '</div>';
+    document.getElementById('uscMetricsSection').innerHTML = html;
+}
+
+// ── Price Chart ──
+const USC_RANGES = [{id:'1M',days:22},{id:'3M',days:66},{id:'6M',days:130},{id:'1Y',days:252},{id:'3Y',days:756},{id:'5Y',days:1260}];
+let uscPriceData = [];
+let uscPriceRange = '1Y';
+
+async function uscLoadPrice() {
+    const el = document.getElementById('uscPriceSection');
+    el.innerHTML = '<div class="usc-section" id="usc-price"><h3>Price Performance</h3><div class="usc-loading">Loading price history…</div></div>';
+    try {
+        uscPriceData = await uscFetch('/company/'+uscCurrentSymbol+'/prices');
+        uscPriceRange = '1Y';
+        uscRenderPriceChart();
+    } catch(e) {
+        el.innerHTML = '<div class="usc-section" id="usc-price"><h3>Price Performance</h3><div class="usc-error">Could not load prices.</div></div>';
+    }
+}
+
+function uscRenderPriceChart() {
+    const days = USC_RANGES.find(r=>r.id===uscPriceRange).days;
+    const series = uscPriceData.slice(0,days).reverse().map(d=>({date:d.date, close:d.close??d.price}));
+    const first = series[0]?.close;
+    const last = series[series.length-1]?.close;
+    const chg = first&&last?((last-first)/first)*100:0;
+    const up = chg>=0;
+    const color = up?'#16a34a':'#dc2626';
+
+    let toggleHtml = '<div class="usc-toggle">';
+    for (const r of USC_RANGES) {
+        toggleHtml += `<button class="${uscPriceRange===r.id?'active':''}" onclick="uscPriceRange='${r.id}';uscRenderPriceChart()">${r.id}</button>`;
+    }
+    toggleHtml += '</div>';
+
+    const el = document.getElementById('uscPriceSection');
+    el.innerHTML = `
+    <div class="usc-section" id="usc-price">
+        <div class="usc-flex-between"><h3 style="margin:0">Price Performance</h3>${toggleHtml}</div>
+        ${series.length>1?`
+        <div style="margin:10px 0 4px">
+            <span style="font-size:1.15rem;font-weight:800;font-family:monospace;color:#0d3d21;">$${uscFmtNum(last)}</span>
+            <span class="${up?'usc-pos':'usc-neg'}" style="font-family:monospace;font-weight:600;">
+                ${up?'▲':'▼'} ${uscFmtNum(Math.abs(chg))}% (${uscPriceRange})
+            </span>
+        </div>
+        <div class="usc-chart-wrap"><canvas id="uscPriceCanvas"></canvas></div>
+        `:'<div class="usc-empty">No price data available.</div>'}
+    </div>`;
+
+    if (series.length<=1) return;
+    const ctx = document.getElementById('uscPriceCanvas').getContext('2d');
+    if (uscPriceChart) uscPriceChart.destroy();
+    uscPriceChart = new Chart(ctx, {
+        type:'line',
+        data: {
+            labels: series.map(d=>d.date),
+            datasets:[{
+                data: series.map(d=>d.close),
+                borderColor: color,
+                borderWidth: 1.8,
+                fill: true,
+                backgroundColor: up?'rgba(22,163,74,0.08)':'rgba(220,38,38,0.08)',
+                tension: 0.3,
+                pointRadius: 0,
+                pointHitRadius: 10,
+            }]
+        },
+        options: {
+            responsive:true, maintainAspectRatio:false,
+            plugins: { legend:{display:false}, tooltip:{mode:'index',intersect:false,
+                callbacks:{label:c=>'$'+uscFmtNum(c.raw)}} },
+            scales: {
+                x: { grid:{display:false}, ticks:{font:{size:10},color:'#9ca3af',maxTicksLimit:8} },
+                y: { grid:{color:'#f0f4f0'}, ticks:{font:{size:10},color:'#9ca3af',callback:v=>'$'+uscFmtNum(v,0)} }
+            }
+        }
+    });
+}
+
+// ── Financial Statements ──
+const USC_STMT_LAYOUTS = {
+    income: [
+        {label:'Revenue',key:'revenue',bold:true},{label:'Cost of Revenue',key:'costOfRevenue'},
+        {label:'Gross Profit',key:'grossProfit',bold:true},{label:'R&D Expense',key:'researchAndDevelopmentExpenses'},
+        {label:'SG&A Expense',key:'sellingGeneralAndAdministrativeExpenses'},
+        {label:'Operating Income',key:'operatingIncome',bold:true},{label:'EBITDA',key:'ebitda'},
+        {label:'Interest Expense',key:'interestExpense'},{label:'Income Before Tax',key:'incomeBeforeTax'},
+        {label:'Income Tax',key:'incomeTaxExpense'},{label:'Net Income',key:'netIncome',bold:true},
+        {label:'EPS (Diluted)',key:'epsDiluted'},{label:'Shares (Diluted)',key:'weightedAverageShsOutDil'},
+    ],
+    balance: [
+        {label:'Cash & Equivalents',key:'cashAndCashEquivalents'},{label:'Short-Term Investments',key:'shortTermInvestments'},
+        {label:'Receivables',key:'netReceivables'},{label:'Inventory',key:'inventory'},
+        {label:'Total Current Assets',key:'totalCurrentAssets',bold:true},
+        {label:'PP&E (Net)',key:'propertyPlantEquipmentNet'},{label:'Goodwill',key:'goodwill'},
+        {label:'Intangibles',key:'intangibleAssets'},{label:'Total Assets',key:'totalAssets',bold:true},
+        {label:'Accounts Payable',key:'accountPayables'},{label:'Short-Term Debt',key:'shortTermDebt'},
+        {label:'Total Current Liab.',key:'totalCurrentLiabilities',bold:true},
+        {label:'Long-Term Debt',key:'longTermDebt'},{label:'Total Liabilities',key:'totalLiabilities',bold:true},
+        {label:'Retained Earnings',key:'retainedEarnings'},{label:'Total Equity',key:'totalStockholdersEquity',bold:true},
+        {label:'Total Debt',key:'totalDebt'},{label:'Net Debt',key:'netDebt'},
+    ],
+    cashflow: [
+        {label:'Operating Cash Flow',key:'netCashProvidedByOperatingActivities',bold:true},
+        {label:'Depreciation & Amort.',key:'depreciationAndAmortization'},
+        {label:'Stock-Based Comp',key:'stockBasedCompensation'},{label:'Δ Working Capital',key:'changeInWorkingCapital'},
+        {label:'Capital Expenditure',key:'capitalExpenditure'},{label:'Free Cash Flow',key:'freeCashFlow',bold:true},
+        {label:'Dividends Paid',key:'netDividendsPaid'},{label:'Stock Repurchased',key:'commonStockRepurchased'},
+        {label:'Net Debt Issuance',key:'netDebtIssuance'},
+    ],
+};
+const USC_CHART_METRICS = {
+    income: [
+        { label: 'Revenue', key: 'revenue', type: 'bar', color: '#0d3d21', default: true },
+        { label: 'Gross Profit', key: 'grossProfit', type: 'bar', color: '#22913f', default: false },
+        { label: 'Operating Income', key: 'operatingIncome', type: 'bar', color: '#3b82f6', default: false },
+        { label: 'Net Income (PAT)', key: 'netIncome', type: 'bar', color: '#f59e0b', default: true },
+        { label: 'Gross Margin %', key: 'grossMarginPct', type: 'line', yAxisID: 'y1', color: '#10b981', default: false, calc: (p) => p.revenue ? (p.grossProfit / p.revenue) * 100 : 0 },
+        { label: 'Operating Margin %', key: 'operatingMarginPct', type: 'line', yAxisID: 'y1', color: '#8b5cf6', default: false, calc: (p) => p.revenue ? (p.operatingIncome / p.revenue) * 100 : 0 },
+        { label: 'Net Margin %', key: 'netMarginPct', type: 'line', yAxisID: 'y1', color: '#ef4444', default: true, calc: (p) => p.revenue ? (p.netIncome / p.revenue) * 100 : 0 }
+    ],
+    balance: [
+        { label: 'Total Assets', key: 'totalAssets', type: 'bar', color: '#0d3d21', default: true },
+        { label: 'Total Liabilities', key: 'totalLiabilities', type: 'bar', color: '#ef4444', default: true },
+        { label: 'Total Equity', key: 'totalStockholdersEquity', type: 'bar', color: '#3b82f6', default: true },
+        { label: 'Cash & Equivalents', key: 'cashAndCashEquivalents', type: 'bar', color: '#10b981', default: false },
+        { label: 'Total Debt', key: 'totalDebt', type: 'bar', color: '#f59e0b', default: false },
+        { label: 'Net Debt', key: 'netDebt', type: 'bar', color: '#8b5cf6', default: false }
+    ],
+    cashflow: [
+        { label: 'Operating Cash Flow', key: 'netCashProvidedByOperatingActivities', type: 'bar', color: '#0d3d21', default: true },
+        { label: 'Capital Expenditure', key: 'capitalExpenditure', type: 'bar', color: '#ef4444', default: true },
+        { label: 'Free Cash Flow', key: 'freeCashFlow', type: 'bar', color: '#3b82f6', default: true },
+        { label: 'Dividends Paid', key: 'netDividendsPaid', type: 'bar', color: '#f59e0b', default: false }
+    ]
+};
+
+let uscStmtType = 'income';
+let uscStmtPeriod = 'annual';
+let uscStmtView = 'table';
+let uscCurrentStmtData = null;
+let uscSelectedMetrics = {};
+let uscFinancialsChart = null;
+
+function uscFmtMoneyChart(v) {
+    const n = Number(v);
+    if (v === null || v === undefined || isNaN(n)) return '—';
+    return (n < 0 ? '-' : '') + '$' + uscFmtAbbr(Math.abs(n));
+}
+
+function uscInitSelectedMetrics() {
+    uscSelectedMetrics = {};
+    const metrics = USC_CHART_METRICS[uscStmtType] || [];
+    for (const m of metrics) {
+        uscSelectedMetrics[m.key] = m.default;
+    }
+}
+
+function uscSetStmtView(view) {
+    uscStmtView = view;
+    uscRenderStatements();
+}
+
+function uscToggleChartMetric(key) {
+    uscSelectedMetrics[key] = !uscSelectedMetrics[key];
+    uscRenderStatements();
+}
+
+function uscRenderFinancialsChart() {
+    if (!uscCurrentStmtData || !uscCurrentStmtData.length) return;
+    
+    const canvas = document.getElementById('uscFinancialsCanvas');
+    if (!canvas) return;
+    
+    const ctx = canvas.getContext('2d');
+    if (uscFinancialsChart) {
+        uscFinancialsChart.destroy();
+    }
+    
+    const chrono = [...uscCurrentStmtData].reverse();
+    const labels = chrono.map(p => uscFmtFiscal(p));
+    
+    const metrics = USC_CHART_METRICS[uscStmtType] || [];
+    const datasets = [];
+    let hasSecondaryAxis = false;
+    
+    for (const m of metrics) {
+        if (!uscSelectedMetrics[m.key]) continue;
+        
+        const dataValues = chrono.map(p => m.calc ? m.calc(p) : (p[m.key] ?? 0));
+        const isLine = m.type === 'line';
+        if (m.yAxisID === 'y1') {
+            hasSecondaryAxis = true;
+        }
+        
+        datasets.push({
+            label: m.label,
+            data: dataValues,
+            type: m.type,
+            borderColor: m.color,
+            backgroundColor: isLine ? 'transparent' : m.color + 'aa',
+            yAxisID: m.yAxisID || 'y',
+            borderWidth: isLine ? 2.5 : 1,
+            tension: isLine ? 0.3 : 0,
+            pointRadius: isLine ? 4 : 0,
+            pointHoverRadius: isLine ? 6 : 0,
+        });
+    }
+    
+    const scales = {
+        x: {
+            grid: { display: false },
+            ticks: { font: { size: 10 }, color: '#64748b' }
+        },
+        y: {
+            type: 'linear',
+            position: 'left',
+            grid: { color: '#f0f4f0' },
+            ticks: {
+                font: { size: 10 },
+                color: '#64748b',
+                callback: v => uscFmtMoneyChart(v)
+            }
+        }
+    };
+    
+    if (hasSecondaryAxis) {
+        scales.y1 = {
+            type: 'linear',
+            position: 'right',
+            grid: { drawOnChartArea: false },
+            ticks: {
+                font: { size: 10 },
+                color: '#64748b',
+                callback: v => v.toFixed(1) + '%'
+            }
+        };
+    }
+    
+    uscFinancialsChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: datasets
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    mode: 'index',
+                    intersect: false,
+                    callbacks: {
+                        label: function(context) {
+                            const dataset = context.dataset;
+                            const value = context.raw;
+                            const metric = metrics.find(m => m.label === dataset.label);
+                            if (metric && metric.yAxisID === 'y1') {
+                                return dataset.label + ': ' + value.toFixed(2) + '%';
+                            }
+                            return dataset.label + ': ' + uscFmtMoneyChart(value);
+                        }
+                    }
+                }
+            },
+            scales: scales
+        }
+    });
+}
+
+function uscRenderStatements() {
+    const el = document.getElementById('uscFinancialsSection');
+    if (!el) return;
+
+    const tabs = [{id:'income',label:'Income'},{id:'balance',label:'Balance Sheet'},{id:'cashflow',label:'Cash Flow'}];
+    let toggleHtml = '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">';
+    
+    // Statements toggle
+    toggleHtml += '<div class="usc-toggle">';
+    for (const t of tabs) {
+        toggleHtml += `<button class="${uscStmtType===t.id?'active':''}" onclick="uscLoadStatements('${t.id}','${uscStmtPeriod}')">${t.label}</button>`;
+    }
+    toggleHtml += '</div>';
+    
+    // Period toggle
+    toggleHtml += '<div class="usc-toggle">';
+    toggleHtml += `<button class="${uscStmtPeriod==='annual'?'active':''}" onclick="uscLoadStatements('${uscStmtType}','annual')">Annual</button>`;
+    toggleHtml += `<button class="${uscStmtPeriod==='quarter'?'active':''}" onclick="uscLoadStatements('${uscStmtType}','quarter')">Quarter</button>`;
+    toggleHtml += '</div>';
+    
+    // View toggle (Table / Chart)
+    toggleHtml += '<div class="usc-toggle">';
+    toggleHtml += `<button class="${uscStmtView==='table'?'active':''}" onclick="uscSetStmtView('table')">Table</button>`;
+    toggleHtml += `<button class="${uscStmtView==='chart'?'active':''}" onclick="uscSetStmtView('chart')">Chart</button>`;
+    toggleHtml += '</div>';
+    
+    toggleHtml += '</div>';
+
+    if (!uscCurrentStmtData || !uscCurrentStmtData.length) {
+        el.innerHTML = `<div class="usc-section" id="usc-financials">
+            <div class="usc-flex-between"><h3 style="margin:0">Financial Statements</h3>${toggleHtml}</div>
+            <div class="usc-empty">No statement data available.</div>
+        </div>`;
+        return;
+    }
+
+    let mainContent = '';
+    if (uscStmtView === 'table') {
+        const periods = (uscCurrentStmtData || []).slice(0, 8);
+        const rows = USC_STMT_LAYOUTS[uscStmtType];
+        
+        let thtml = `<div class="usc-tbl-wrap" style="margin-top:14px"><table class="usc-fin"><thead><tr><th>USD</th>`;
+        for (const p of periods) thtml += `<th>${uscFmtFiscal(p)}</th>`;
+        thtml += '</tr></thead><tbody>';
+        for (const row of rows) {
+            thtml += `<tr class="${row.bold?'subtotal':''}"><td>${row.label}</td>`;
+            for (const p of periods) {
+                const v = p[row.key];
+                const display = row.key==='epsDiluted'?uscFmtNum(v,2):uscFmtAbbr(v);
+                thtml += `<td class="num">${display}</td>`;
+            }
+            thtml += '</tr>';
+        }
+        thtml += '</tbody></table></div>';
+        mainContent = thtml;
+    } else {
+        // Chart view
+        const metrics = USC_CHART_METRICS[uscStmtType] || [];
+        let chipsHtml = '<div class="usc-chips" style="justify-content:flex-start;margin-top:14px;gap:8px;">';
+        for (const m of metrics) {
+            const active = uscSelectedMetrics[m.key];
+            chipsHtml += `<div class="usc-metric-chip ${active?'active':''}" onclick="uscToggleChartMetric('${m.key}')">
+                <span class="usc-metric-dot" style="background:${m.color}"></span>
+                ${m.label}
+            </div>`;
+        }
+        chipsHtml += '</div>';
+        
+        mainContent = `
+            ${chipsHtml}
+            <div class="usc-chart-wrap" style="height:320px;margin-top:15px;">
+                <canvas id="uscFinancialsCanvas"></canvas>
+            </div>
+        `;
+    }
+
+    el.innerHTML = `<div class="usc-section" id="usc-financials">
+        <div class="usc-flex-between"><h3 style="margin:0">Financial Statements</h3>${toggleHtml}</div>
+        ${mainContent}
+    </div>`;
+
+    if (uscStmtView === 'chart') {
+        uscRenderFinancialsChart();
+    }
+}
+
+async function uscLoadStatements(type, period) {
+    const oldType = uscStmtType;
+    uscStmtType = type || uscStmtType;
+    uscStmtPeriod = period || uscStmtPeriod;
+    
+    if (oldType !== uscStmtType || Object.keys(uscSelectedMetrics).length === 0) {
+        uscInitSelectedMetrics();
+    }
+
+    const el = document.getElementById('uscFinancialsSection');
+    if (!el) return;
+
+    const tabs = [{id:'income',label:'Income'},{id:'balance',label:'Balance Sheet'},{id:'cashflow',label:'Cash Flow'}];
+    let toggleHtml = '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">';
+    toggleHtml += '<div class="usc-toggle">';
+    for (const t of tabs) {
+        toggleHtml += `<button class="${uscStmtType===t.id?'active':''}" onclick="uscLoadStatements('${t.id}','${uscStmtPeriod}')">${t.label}</button>`;
+    }
+    toggleHtml += '</div>';
+    toggleHtml += '<div class="usc-toggle">';
+    toggleHtml += `<button class="${uscStmtPeriod==='annual'?'active':''}" onclick="uscLoadStatements('${uscStmtType}','annual')">Annual</button>`;
+    toggleHtml += `<button class="${uscStmtPeriod==='quarter'?'active':''}" onclick="uscLoadStatements('${uscStmtType}','quarter')">Quarter</button>`;
+    toggleHtml += '</div>';
+    toggleHtml += '<div class="usc-toggle">';
+    toggleHtml += `<button class="${uscStmtView==='table'?'active':''}" onclick="uscSetStmtView('table')">Table</button>`;
+    toggleHtml += `<button class="${uscStmtView==='chart'?'active':''}" onclick="uscSetStmtView('chart')">Chart</button>`;
+    toggleHtml += '</div>';
+    toggleHtml += '</div>';
+
+    el.innerHTML = `<div class="usc-section" id="usc-financials">
+        <div class="usc-flex-between"><h3 style="margin:0">Financial Statements</h3>${toggleHtml}</div>
+        <div class="usc-loading" style="margin-top:14px">Loading statements…</div>
+    </div>`;
+
+    try {
+        const data = await uscFetch(`/company/${uscCurrentSymbol}/statements/${uscStmtType}?period=${uscStmtPeriod}`);
+        uscCurrentStmtData = data;
+        uscRenderStatements();
+    } catch(e) {
+        el.innerHTML = `<div class="usc-section" id="usc-financials">
+            <div class="usc-flex-between"><h3 style="margin:0">Financial Statements</h3>${toggleHtml}</div>
+            <div class="usc-error">Could not load statements. ${e.message}</div>
+        </div>`;
+    }
+}
+
+
+// ── Segments (product & geographic) ──
+const USC_SEG_COLORS = ['#145a30','#22913f','#3b82f6','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#ec4899'];
+
+async function uscLoadSegments(kind) {
+    const sectionId = kind==='geographic'?'uscGeographicSection':'uscSegmentsSection';
+    const anchorId = kind==='geographic'?'usc-geographic':'usc-segments';
+    const title = kind==='product'?'Segment Analysis (Product / Line of Business)':'Geographic Revenue';
+    const el = document.getElementById(sectionId);
+    el.innerHTML = `<div class="usc-section" id="${anchorId}"><h3>${title}</h3><div class="usc-loading">Loading…</div></div>`;
+
+    try {
+        const data = await uscFetch(`/company/${uscCurrentSymbol}/segments/${kind}`);
+        const periods = (data||[]).filter(p=>p?.data&&typeof p.data==='object').slice(0,6);
+        if (!periods.length) {
+            el.innerHTML = `<div class="usc-section" id="${anchorId}"><h3>${title}</h3><div class="usc-empty">No segmentation data available.</div></div>`;
+            return;
+        }
+
+        const chrono = [...periods].reverse();
+        const names = Array.from(new Set(chrono.flatMap(p=>Object.keys(p.data))));
+        const latest = periods[0]?.data||{};
+        const prior = periods[1]?.data||{};
+        const latestTotal = Object.values(latest).reduce((a,b)=>a+(Number(b)||0),0);
+
+        const rows = names.map(n=>{
+            const cur=Number(latest[n]||0);
+            const prev=Number(prior[n]||0);
+            const growth=prev?((cur-prev)/Math.abs(prev))*100:null;
+            const mix=latestTotal?(cur/latestTotal)*100:0;
+            return {name:n,cur,mix,growth};
+        }).sort((a,b)=>b.cur-a.cur);
+
+        let thtml = `<div class="usc-tbl-wrap" style="margin-top:14px"><table class="usc-fin"><thead><tr><th>Segment</th><th>Revenue (latest)</th><th>Mix %</th><th>YoY Growth</th></tr></thead><tbody>`;
+        for (const r of rows) {
+            const gStr = r.growth==null?'—':`<span class="${r.growth>=0?'usc-pos':'usc-neg'}">${r.growth>=0?'+':''}${uscFmtPctRaw(r.growth)}</span>`;
+            thtml += `<tr><td>${r.name}</td><td class="num">${uscFmtAbbr(r.cur)}</td><td class="num">${uscFmtPctRaw(r.mix)}</td><td class="num">${gStr}</td></tr>`;
+        }
+        thtml += '</tbody></table></div>';
+
+        // Stacked bar chart
+        const chartLabels = chrono.map(p=>p.fiscalYear?(p.period&&p.period!=='FY'?p.period+' ':'')+p.fiscalYear:String(p.date).slice(0,7));
+        const datasets = names.map((n,i)=>({
+            label:n,
+            data:chrono.map(p=>Number(p.data[n]||0)),
+            backgroundColor:USC_SEG_COLORS[i%USC_SEG_COLORS.length],
+        }));
+
+        const chartId = kind==='geographic'?'uscGeoCanvas':'uscSegCanvas';
+        el.innerHTML = `<div class="usc-section" id="${anchorId}"><h3>${title}</h3>
+            <div class="usc-chart-wrap" style="height:260px;"><canvas id="${chartId}"></canvas></div>${thtml}</div>`;
+
+        const ctx = document.getElementById(chartId).getContext('2d');
+        if (kind==='geographic') { if(uscGeoChart) uscGeoChart.destroy(); }
+        else { if(uscSegmentChart) uscSegmentChart.destroy(); }
+
+        const chart = new Chart(ctx, {
+            type:'bar',
+            data:{labels:chartLabels,datasets},
+            options:{
+                responsive:true,maintainAspectRatio:false,
+                plugins:{legend:{position:'bottom',labels:{font:{size:10}}}},
+                scales:{
+                    x:{stacked:true,grid:{display:false},ticks:{font:{size:10}}},
+                    y:{stacked:true,grid:{color:'#f0f4f0'},ticks:{font:{size:10},callback:v=>uscFmtAbbr(v)}}
+                }
+            }
+        });
+        if(kind==='geographic') uscGeoChart=chart; else uscSegmentChart=chart;
+    } catch(e) {
+        el.innerHTML = `<div class="usc-section" id="${anchorId}"><h3>${title}</h3><div class="usc-error">Could not load segments.</div></div>`;
+    }
+}
+
+// ── Estimates ──
+async function uscLoadEstimates() {
+    const el = document.getElementById('uscEstimatesSection');
+    el.innerHTML = '<div class="usc-section" id="usc-estimates"><h3>Analyst Estimates (Consensus)</h3><div class="usc-loading">Loading estimates…</div></div>';
+    try {
+        const data = await uscFetch('/company/'+uscCurrentSymbol+'/estimates');
+        const cutoff = new Date(); cutoff.setMonth(cutoff.getMonth()-3);
+        const rows = [...(data||[])].filter(r=>new Date(r.date)>=cutoff)
+            .sort((a,b)=>String(a.date).localeCompare(String(b.date))).slice(0,6);
+
+        if (!rows.length) {
+            el.innerHTML = '<div class="usc-section" id="usc-estimates"><h3>Analyst Estimates (Consensus)</h3><div class="usc-empty">No estimates available.</div></div>';
+            return;
+        }
+
+        let thtml = `<div class="usc-faint" style="font-size:0.72rem;margin-bottom:8px;">Click any period to see the full low / consensus / high breakdown.</div>
+        <div class="usc-tbl-wrap"><table class="usc-fin"><thead><tr><th>Period</th><th>Revenue (Avg)</th><th>EPS (Avg)</th><th># Analysts</th></tr></thead><tbody>`;
+        rows.forEach((r,i) => {
+            thtml += `<tr style="cursor:pointer" onclick="uscToggleEstimate(${i})">
+                <td><span id="uscEstArrow${i}">▸ </span>${uscFmtFiscal(r)}</td>
+                <td class="num">${uscFmtAbbr(r.revenueAvg)}</td><td class="num">${uscFmtNum(r.epsAvg,2)}</td>
+                <td class="num">${r.numAnalystsEps??'—'}</td></tr>`;
+            // Detail row
+            const metrics = [
+                {label:'Revenue',lo:'revenueLow',hi:'revenueHigh',avg:'revenueAvg',money:true},
+                {label:'EBITDA',lo:'ebitdaLow',hi:'ebitdaHigh',avg:'ebitdaAvg',money:true},
+                {label:'EBIT',lo:'ebitLow',hi:'ebitHigh',avg:'ebitAvg',money:true},
+                {label:'Net Income',lo:'netIncomeLow',hi:'netIncomeHigh',avg:'netIncomeAvg',money:true},
+                {label:'SG&A Expense',lo:'sgaExpenseLow',hi:'sgaExpenseHigh',avg:'sgaExpenseAvg',money:true},
+                {label:'EPS',lo:'epsLow',hi:'epsHigh',avg:'epsAvg',money:false},
+            ];
+            let dhtml = '';
+            for (const m of metrics) {
+                const lo=r[m.lo],hi=r[m.hi],avg=r[m.avg];
+                const disp = avg?((hi-lo)/Math.abs(avg)*100):null;
+                if(lo==null&&hi==null&&avg==null) continue;
+                const f = (v)=>m.money?uscFmtAbbr(v):uscFmtNum(v,2);
+                dhtml += `<tr><td>${m.label}</td><td class="num usc-dim">${f(lo)}</td><td class="num" style="font-weight:700">${f(avg)}</td><td class="num usc-dim">${f(hi)}</td><td class="num usc-faint">${disp!=null?uscFmtNum(disp,0)+'%':'—'}</td></tr>`;
+            }
+            thtml += `<tr id="uscEstDetail${i}" style="display:none"><td colspan="4" style="padding:0;background:#f8fbf8;">
+                <table class="usc-fin" style="margin:0"><thead><tr><th>Metric</th><th>Low</th><th>Consensus</th><th>High</th><th>Dispersion</th></tr></thead>
+                <tbody>${dhtml}</tbody></table>
+                <div class="usc-faint" style="font-size:0.72rem;padding:8px 10px;">Based on ${r.numAnalystsRevenue??'—'} revenue analysts · ${r.numAnalystsEps??'—'} EPS analysts.</div>
+            </td></tr>`;
+        });
+        thtml += '</tbody></table></div>';
+        el.innerHTML = `<div class="usc-section" id="usc-estimates"><h3>Analyst Estimates (Consensus)</h3>${thtml}</div>`;
+    } catch(e) {
+        el.innerHTML = '<div class="usc-section" id="usc-estimates"><h3>Analyst Estimates</h3><div class="usc-error">Could not load estimates.</div></div>';
+    }
+}
+
+function uscToggleEstimate(i) {
+    const row = document.getElementById('uscEstDetail'+i);
+    const arrow = document.getElementById('uscEstArrow'+i);
+    if (row.style.display==='none') { row.style.display=''; arrow.textContent='▾ '; }
+    else { row.style.display='none'; arrow.textContent='▸ '; }
+}
+
+// ── Analyst Activity ──
+async function uscLoadAnalystActivity() {
+    const el = document.getElementById('uscAnalystsSection');
+    el.innerHTML = '<div class="usc-section" id="usc-analysts"><h3>Analyst Activity</h3><div class="usc-loading">Loading…</div></div>';
+    try {
+        const data = await uscFetch('/company/'+uscCurrentSymbol+'/analyst-activity');
+        const targets = (data?.targets||[]).slice(0,30);
+        const grades = (data?.grades||[]).slice(0,40);
+        uscRenderAnalystActivity(targets, grades, 'targets');
+    } catch(e) {
+        el.innerHTML = '<div class="usc-section" id="usc-analysts"><h3>Analyst Activity</h3><div class="usc-error">Could not load.</div></div>';
+    }
+}
+
+let _uscTargets=[], _uscGrades=[];
+function uscRenderAnalystActivity(targets, grades, tab) {
+    _uscTargets=targets; _uscGrades=grades;
+    const el = document.getElementById('uscAnalystsSection');
+    let toggleHtml = `<div class="usc-toggle">
+        <button class="${tab==='targets'?'active':''}" onclick="uscRenderAnalystActivity(_uscTargets,_uscGrades,'targets')">Price Targets</button>
+        <button class="${tab==='grades'?'active':''}" onclick="uscRenderAnalystActivity(_uscTargets,_uscGrades,'grades')">Rating Changes</button>
+    </div>`;
+
+    let body = '';
+    if (tab==='targets') {
+        if (!targets.length) body = '<div class="usc-empty">No recent price-target activity.</div>';
+        else {
+            body = '<div class="usc-scroll-box">';
+            for (const t of targets) {
+                body += `<div class="usc-analyst-row">
+                    <div class="who"><div class="firm">${t.analystCompany||t.newsPublisher||'—'}</div>
+                    <div class="meta">${t.analystName?t.analystName+' · ':''}${uscFmtDate(t.publishedDate)}${t.newsTitle?' · '+t.newsTitle:''}</div></div>
+                    <div style="text-align:right;white-space:nowrap"><div style="font-weight:700;font-family:monospace">$${uscFmtNum(t.priceTarget)}</div>
+                    ${t.priceWhenPosted!=null?'<div class="meta">vs $'+uscFmtNum(t.priceWhenPosted)+' then</div>':''}</div>
+                    ${t.newsURL?'<a href="'+t.newsURL+'" target="_blank" rel="noreferrer" style="white-space:nowrap;color:var(--g800);font-weight:600;font-size:0.8rem;">Report ↗</a>':''}
+                </div>`;
+            }
+            body += '</div>';
+        }
+    } else {
+        if (!grades.length) body = '<div class="usc-empty">No recent rating changes.</div>';
+        else {
+            body = '<div class="usc-scroll-box">';
+            for (const g of grades) {
+                const a=(g.action||'').toLowerCase();
+                const cls = a.includes('up')?'green':a.includes('down')?'red':'amber';
+                body += `<div class="usc-analyst-row">
+                    <div class="who"><div class="firm">${g.gradingCompany||'—'}</div><div class="meta">${uscFmtDate(g.date)}</div></div>
+                    <div style="text-align:right;white-space:nowrap"><span class="meta">${g.previousGrade||'—'} → </span><span style="font-weight:700">${g.newGrade||'—'}</span></div>
+                    <span class="usc-pill ${cls}">${g.action||'—'}</span>
+                </div>`;
+            }
+            body += '</div>';
+        }
+    }
+
+    el.innerHTML = `<div class="usc-section" id="usc-analysts">
+        <div class="usc-flex-between"><h3 style="margin:0">Who's Behind the Numbers — Analyst Activity</h3>${toggleHtml}</div>
+        <div class="usc-faint" style="font-size:0.72rem;margin:4px 0 10px;">Individual analyst calls with firm name and report link.</div>${body}</div>`;
+}
+
+// ── Earnings ──
+async function uscLoadEarnings() {
+    const el = document.getElementById('uscEarningsSection');
+    el.innerHTML = '<div class="usc-section" id="usc-earnings"><h3>Earnings — Estimate vs Actual</h3><div class="usc-loading">Loading…</div></div>';
+    try {
+        const data = await uscFetch('/company/'+uscCurrentSymbol+'/earnings');
+        const rows = (data||[]).filter(r=>r.epsActual!=null||r.eps!=null).slice(0,8);
+
+        // Also render Earnings Calls section
+        uscRenderCalls(data||[]);
+
+        if (!rows.length) {
+            el.innerHTML = '<div class="usc-section" id="usc-earnings"><h3>Earnings — Estimate vs Actual</h3><div class="usc-empty">No earnings history.</div></div>';
+            return;
+        }
+
+        let thtml = '<div class="usc-tbl-wrap"><table class="usc-fin"><thead><tr><th>Date</th><th>EPS Est.</th><th>EPS Actual</th><th>Surprise</th></tr></thead><tbody>';
+        for (const r of rows) {
+            const est = r.epsEstimated??r.epsEstimate;
+            const act = r.epsActual??r.eps;
+            const surprise = est&&act?((act-est)/Math.abs(est))*100:null;
+            const beat = surprise!=null&&surprise>=0;
+            thtml += `<tr><td>${uscFmtDate(r.date)}</td><td class="num">${uscFmtNum(est,2)}</td><td class="num">${uscFmtNum(act,2)}</td>
+                <td class="num">${surprise!=null?`<span class="usc-pill ${beat?'green':'red'}">${beat?'+':''}${uscFmtPctRaw(surprise)}</span>`:'—'}</td></tr>`;
+        }
+        thtml += '</tbody></table></div>';
+        el.innerHTML = `<div class="usc-section" id="usc-earnings"><h3>Earnings — Estimate vs Actual</h3>${thtml}</div>`;
+    } catch(e) {
+        el.innerHTML = '<div class="usc-section" id="usc-earnings"><h3>Earnings</h3><div class="usc-error">Could not load earnings.</div></div>';
+    }
+}
+
+// ── Earnings Calls ──
+function uscRenderCalls(allData) {
+    const el = document.getElementById('uscCallsSection');
+    const today = new Date();
+    const upcoming = allData.filter(r=>r.epsActual==null&&new Date(r.date)>=today)
+        .sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+    const next = upcoming[0];
+    const past = allData.filter(r=>r.epsActual!=null)
+        .sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,8);
+
+    let banner = '';
+    if (next) {
+        const daysToNext = Math.ceil((new Date(next.date).getTime()-today.getTime())/86400000);
+        banner = `<div class="usc-next-call">
+            <div><div class="usc-faint" style="font-size:0.65rem;text-transform:uppercase;letter-spacing:0.05em;font-weight:700;">Next Call</div>
+            <div style="font-size:1.1rem;font-weight:800;color:#0d3d21;">${uscFmtDate(next.date)}</div></div>
+            ${daysToNext!=null?'<span class="usc-pill amber">in '+daysToNext+' days</span>':''}
+            <div class="usc-dim" style="font-size:0.82rem">Street expects EPS <b>${uscFmtNum(next.epsEstimated,2)}</b>
+            ${next.revenueEstimated?' · Revenue <b>'+uscFmtAbbr(next.revenueEstimated)+'</b>':''}</div>
+        </div>`;
+    }
+
+    let thtml = '';
+    if (past.length) {
+        thtml = '<div class="usc-tbl-wrap"><table class="usc-fin"><thead><tr><th>Call Date</th><th>EPS Est.</th><th>EPS Actual</th><th>Surprise</th><th>Revenue Actual</th></tr></thead><tbody>';
+        for (const r of past) {
+            const est=r.epsEstimated, act=r.epsActual;
+            const surprise = est&&act?((act-est)/Math.abs(est))*100:null;
+            const beat = surprise!=null&&surprise>=0;
+            thtml += `<tr><td>${uscFmtDate(r.date)}</td><td class="num">${uscFmtNum(est,2)}</td><td class="num">${uscFmtNum(act,2)}</td>
+                <td class="num">${surprise!=null?`<span class="usc-pill ${beat?'green':'red'}">${beat?'+':''}${uscFmtNum(surprise,1)}%</span>`:'—'}</td>
+                <td class="num">${uscFmtAbbr(r.revenueActual)}</td></tr>`;
+        }
+        thtml += '</tbody></table></div>';
+    } else {
+        thtml = '<div class="usc-empty">No earnings-call history available.</div>';
+    }
+
+    el.innerHTML = `<div class="usc-section" id="usc-calls"><h3>Earnings Calls (Conference Call)</h3>${banner}${thtml}<div id="uscTxBlock"></div></div>`;
+    uscApplyTx();
+}
+
+// ── Earnings-call transcripts ──
+let uscTxHTML = '';
+
+async function uscLoadTranscripts(symbol) {
+    uscTxHTML = '';
+    try {
+        const dates = await uscFetch('/company/'+symbol+'/transcript-dates');
+        if (uscCurrentSymbol !== symbol) return;
+        if (Array.isArray(dates) && dates.length) {
+            const chips = dates.slice(0,16).map(d => {
+                const q = d.quarter ? ('Q'+d.quarter) : '';
+                const fy = d.fiscalYear ? (' FY'+d.fiscalYear) : '';
+                const label = (q+fy).trim() || uscFmtDate(d.date);
+                return `<button class="usc-tx-chip"
+                    onclick="uscOpenTranscript('${symbol}','${d.fiscalYear}','${d.quarter}')">
+                    ${label} · ${uscFmtDate(d.date)}</button>`;
+            }).join('');
+            uscTxHTML = `<div class="usc-tx-head">📄 Earnings Call Transcripts</div><div class="usc-tx-chips">${chips}</div>`;
+        }
+    } catch(e) {}
+    uscApplyTx();
+}
+
+function uscApplyTx() {
+    const b = document.getElementById('uscTxBlock');
+    if (b) b.innerHTML = uscTxHTML;
+}
+
+function uscEsc(s) {
+    return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// Split a transcript string into speaker turns: [{speaker, text}, ...].
+// Each turn sits on its own line as "Speaker Name: text…".
+function uscParseTranscript(content) {
+    const lines = (content||'').split('\n').map(l => l.trim()).filter(Boolean);
+    const turns = [];
+    const re = /^([A-Z][A-Za-z0-9 .,&'\/-]{1,45}?):\s+(.*)$/;
+    for (const line of lines) {
+        const m = line.match(re);
+        if (m) {
+            turns.push({speaker: m[1].trim(), text: m[2].trim()});
+        } else if (turns.length) {
+            turns[turns.length-1].text += ' ' + line;   // continuation
+        } else {
+            turns.push({speaker: '', text: line});
+        }
+    }
+    return turns;
+}
+
+// Break a long monologue into readable paragraphs (~3 sentences each).
+function uscParas(text) {
+    const sents = text.match(/[^.!?]+[.!?]+(?:["')\]]+)?\s*|[^.!?]+$/g) || [text];
+    const paras = []; let buf = [];
+    for (const s of sents) {
+        buf.push(s.trim());
+        if (buf.length >= 3) { paras.push(buf.join(' ')); buf = []; }
+    }
+    if (buf.length) paras.push(buf.join(' '));
+    return paras;
+}
+
+function uscRenderTranscript(content) {
+    const turns = uscParseTranscript(content);
+    if (!turns.length) return '<div class="usc-empty">Transcript not available.</div>';
+    return turns.map(t => {
+        const isOp = /^operator$/i.test(t.speaker);
+        const body = uscParas(t.text).map(p => `<p>${uscEsc(p)}</p>`).join('');
+        return `<div class="usc-turn${isOp?' op':''}">
+            ${t.speaker ? `<div class="usc-turn-spk">${uscEsc(t.speaker)}</div>` : ''}
+            <div class="usc-turn-txt">${body}</div>
+        </div>`;
+    }).join('');
+}
+
+async function uscOpenTranscript(symbol, year, quarter) {
+    const modal = document.getElementById('uscTxModal');
+    document.getElementById('uscTxTitle').textContent = symbol+' — Q'+quarter+' FY'+year+' Earnings Call';
+    document.getElementById('uscTxSub').textContent = '';
+    document.getElementById('uscTxBody').innerHTML = '<div class="usc-loading">Loading transcript…</div>';
+    modal.classList.add('open');
+    document.getElementById('uscTxBody').scrollTop = 0;
+    try {
+        const t = await uscFetch('/company/'+symbol+'/transcript?year='+encodeURIComponent(year)+'&quarter='+encodeURIComponent(quarter));
+        document.getElementById('uscTxSub').textContent = t.date ? uscFmtDate(t.date) : '';
+        document.getElementById('uscTxBody').innerHTML = uscRenderTranscript(t.content);
+    } catch(e) {
+        document.getElementById('uscTxBody').innerHTML = '<div class="usc-error">Could not load transcript: '+uscEsc(e.message)+'</div>';
+    }
+}
+
+function uscCloseTranscript() {
+    document.getElementById('uscTxModal').classList.remove('open');
+}
+
+// ── Press Releases ──
+async function uscLoadPress() {
+    const el = document.getElementById('uscPressSection');
+    el.innerHTML = '<div class="usc-section" id="usc-press"><h3>Press Releases</h3><div class="usc-loading">Loading…</div></div>';
+    try {
+        const data = await uscFetch('/company/'+uscCurrentSymbol+'/press-releases');
+        const items = (data||[]).slice(0,12);
+        if (!items.length) {
+            el.innerHTML = '<div class="usc-section" id="usc-press"><h3>Press Releases</h3><div class="usc-empty">No press releases.</div></div>';
+            return;
+        }
+        let html = '';
+        for (const p of items) {
+            const txt = (p.text||'');
+            const title = p.url
+                ? `<a class="pr-title" href="${p.url}" target="_blank" rel="noreferrer">${p.title||''}</a>`
+                : `<span class="pr-title">${p.title||''}</span>`;
+            html += `<div class="usc-press-item">${title}
+                <div class="pr-meta">${p.publisher||p.site||''} · ${uscFmtDate(p.publishedDate)}</div>
+                <div class="pr-text">${txt.slice(0,260)}${txt.length>260?'…':''}</div></div>`;
+        }
+        el.innerHTML = `<div class="usc-section" id="usc-press"><h3>Press Releases</h3>${html}</div>`;
+    } catch(e) {
+        el.innerHTML = '<div class="usc-section" id="usc-press"><h3>Press Releases</h3><div class="usc-error">Could not load press releases.</div></div>';
+    }
+}
+
+// ── 13F Institutional Holdings ──
+async function uscLoadInstitutional() {
+    const el = document.getElementById('uscInstitutionalSection');
+    const H = '<h3>Institutional Holdings (13F)</h3>';
+    el.innerHTML = `<div class="usc-section" id="usc-institutional">${H}<div class="usc-loading">Loading…</div></div>`;
+    try {
+        const d = await uscFetch('/company/'+uscCurrentSymbol+'/institutional');
+        const s = d.summary || {};
+        if (!d.period || !Object.keys(s).length) {
+            el.innerHTML = `<div class="usc-section" id="usc-institutional">${H}<div class="usc-empty">No 13F institutional data for this company.</div></div>`;
+            return;
+        }
+        // small QoQ change pill (abbreviated number, or percentage-points)
+        const pill = (v, pct) => {
+            if (v==null||isNaN(v)) return '';
+            const up = v>=0;
+            const txt = (up?'+':'') + (pct ? uscFmtNum(v,2)+' pp' : uscFmtAbbr(v));
+            return ` <span class="usc-pill ${up?'green':'red'}">${txt}</span>`;
+        };
+        const tiles = [
+            ['Institutions Holding', uscFmtNum(s.investorsHolding,0), pill(s.investorsHoldingChange)],
+            ['Institutional Ownership', uscFmtPctRaw(s.ownershipPercent), pill(s.ownershipPercentChange,true)],
+            ['13F Shares', uscFmtAbbr(s.numberOf13Fshares), pill(s.numberOf13FsharesChange)],
+            ['Total Value Held', '$'+uscFmtAbbr(s.totalInvested), pill(s.totalInvestedChange)],
+        ];
+        let tileHtml = '<div class="usc-tile-grid">';
+        for (const [label,val,chg] of tiles)
+            tileHtml += `<div class="usc-tile"><div class="usc-tile-label">${label}</div><div class="usc-tile-value">${val}${chg||''}</div></div>`;
+        tileHtml += '</div>';
+
+        const act = [['New',s.newPositions],['Increased',s.increasedPositions],['Reduced',s.reducedPositions],['Closed',s.closedPositions]];
+        let actHtml = '<div class="usc-tile-group-title">Position Activity (vs prior quarter)</div><div class="usc-tile-grid">';
+        for (const [label,val] of act)
+            actHtml += `<div class="usc-tile"><div class="usc-tile-label">${label} Positions</div><div class="usc-tile-value">${uscFmtNum(val,0)}</div></div>`;
+        actHtml += '</div>';
+
+        let tbl = '';
+        const holders = d.holders || [];
+        if (holders.length) {
+            tbl = '<div class="usc-tile-group-title">Top Institutional Holders</div><div class="usc-tbl-wrap"><table class="usc-fin"><thead><tr><th>Institution</th><th>Shares</th><th>% Owned</th><th>Value</th><th>Δ Shares (QoQ)</th><th></th></tr></thead><tbody>';
+            for (const h of holders) {
+                const badge = h.isNew?'<span class="usc-pill green">NEW</span>':(h.isSoldOut?'<span class="usc-pill red">SOLD OUT</span>':'');
+                const chg = h.changeInSharesNumber;
+                const chgPill = (chg!=null&&chg!==0)?`<span class="usc-pill ${chg>=0?'green':'red'}">${chg>=0?'+':''}${uscFmtAbbr(chg)}</span>`:'—';
+                tbl += `<tr><td>${uscEsc(h.investorName)||'—'}</td><td class="num">${uscFmtAbbr(h.sharesNumber)}</td>
+                    <td class="num">${h.ownership!=null?uscFmtNum(h.ownership,2)+'%':'—'}</td>
+                    <td class="num">$${uscFmtAbbr(h.marketValue)}</td>
+                    <td class="num">${chgPill}</td><td>${badge}</td></tr>`;
+            }
+            tbl += '</tbody></table></div>';
+        }
+
+        el.innerHTML = `<div class="usc-section" id="usc-institutional">
+            <h3>Institutional Holdings (13F) <span class="usc-faint" style="font-size:0.72rem;font-weight:600;">Q${d.period.quarter} ${d.period.year} · as of ${uscFmtDate(d.period.date)}</span></h3>
+            ${tileHtml}${actHtml}${tbl}</div>`;
+    } catch(e) {
+        el.innerHTML = `<div class="usc-section" id="usc-institutional">${H}<div class="usc-error">Could not load institutional data.</div></div>`;
+    }
+}
+
+// ── Dividends & Splits ──
+async function uscLoadDividends() {
+    const el = document.getElementById('uscActionsSection');
+    el.innerHTML = '<div class="usc-grid2" id="usc-actions"><div class="usc-section"><h3>Dividends</h3><div class="usc-loading">Loading…</div></div><div class="usc-section"><h3>Stock Splits</h3><div class="usc-loading">Loading…</div></div></div>';
+    try {
+        const data = await uscFetch('/company/'+uscCurrentSymbol+'/dividends');
+        const dividends = (data||[]).slice(0,8);
+        let dhtml = '';
+        if (!dividends.length) dhtml = '<div class="usc-empty">No dividend history.</div>';
+        else {
+            dhtml = '<div class="usc-tbl-wrap"><table class="usc-fin"><thead><tr><th>Ex-Date</th><th>Amount</th><th>Yield</th><th>Freq</th><th>Payment</th></tr></thead><tbody>';
+            for (const d of dividends) {
+                dhtml += `<tr><td>${uscFmtDate(d.date)}</td><td class="num">$${uscFmtNum(d.dividend??d.adjDividend)}</td>
+                    <td class="num">${d.yield!=null?uscFmtNum(d.yield,2)+'%':'—'}</td><td>${d.frequency||'—'}</td><td class="usc-dim">${uscFmtDate(d.paymentDate)}</td></tr>`;
+            }
+            dhtml += '</tbody></table></div>';
+        }
+        // Update dividends card
+        const cards = el.querySelectorAll('.usc-section');
+        if(cards[0]) cards[0].innerHTML = '<h3>Dividends</h3>'+dhtml;
+    } catch(e) {}
+}
+
+async function uscLoadSplits() {
+    try {
+        const data = await uscFetch('/company/'+uscCurrentSymbol+'/splits');
+        const splitRows = (data||[]).slice(0,6);
+        let shtml = '';
+        if (!splitRows.length) shtml = '<div class="usc-empty">No split history.</div>';
+        else {
+            shtml = '<div class="usc-tbl-wrap"><table class="usc-fin"><thead><tr><th>Date</th><th>Ratio</th><th>Type</th></tr></thead><tbody>';
+            for (const s of splitRows) {
+                shtml += `<tr><td>${uscFmtDate(s.date)}</td><td class="num">${s.numerator}:${s.denominator}</td><td class="usc-dim">${s.splitType||'split'}</td></tr>`;
+            }
+            shtml += '</tbody></table></div>';
+        }
+        const el = document.getElementById('uscActionsSection');
+        const cards = el.querySelectorAll('.usc-section');
+        if(cards[1]) cards[1].innerHTML = '<h3>Stock Splits</h3>'+shtml;
+    } catch(e) {}
+}
+
+// ── SEC Filings ──
+const USC_FILING_LABELS = {
+    '10-K':'Annual Report (10-K)','10-Q':'Quarterly Report (10-Q)','8-K':'Material Event (8-K)',
+    'DEF 14A':'Proxy / AGM','DEFA14A':'Proxy Materials','4':'Insider Transaction (Form 4)',
+    '3':'Insider — Initial (Form 3)','SC 13D':'Activist Stake (13D)','SC 13G':'Passive Stake (13G)',
+    'S-8':'Employee Stock Plan (S-8)','144':'Insider Sale Notice (144)',
+};
+const USC_FILING_GROUPS = [
+    {id:'all',label:'All',match:()=>true},
+    {id:'annual',label:'10-K',match:f=>f.startsWith('10-K')},
+    {id:'quarterly',label:'10-Q',match:f=>f.startsWith('10-Q')},
+    {id:'events',label:'8-K',match:f=>f.startsWith('8-K')},
+    {id:'agm',label:'Proxy',match:f=>f.includes('14A')},
+    {id:'insider',label:'Insider',match:f=>['3','4','5','144'].includes(f)},
+];
+let _uscFilingsData = [];
+let _uscFilingsTab = 'all';
+
+async function uscLoadFilings() {
+    const el = document.getElementById('uscFilingsSection');
+    el.innerHTML = '<div class="usc-section" id="usc-filings"><h3>SEC Filings & Corporate Announcements</h3><div class="usc-loading">Loading…</div></div>';
+    try {
+        _uscFilingsData = await uscFetch('/company/'+uscCurrentSymbol+'/filings');
+        _uscFilingsTab = 'all';
+        uscRenderFilings();
+    } catch(e) {
+        el.innerHTML = '<div class="usc-section" id="usc-filings"><h3>SEC Filings</h3><div class="usc-error">Could not load filings.</div></div>';
+    }
+}
+
+function uscRenderFilings() {
+    const group = USC_FILING_GROUPS.find(g=>g.id===_uscFilingsTab);
+    const rows = (_uscFilingsData||[]).filter(f=>f.formType&&group.match(f.formType)).slice(0,60);
+
+    let tagsHtml = '<div class="usc-filter-tags">';
+    for (const g of USC_FILING_GROUPS) {
+        tagsHtml += `<button class="usc-filter-tag${_uscFilingsTab===g.id?' active':''}" onclick="_uscFilingsTab='${g.id}';uscRenderFilings()">${g.label}</button>`;
+    }
+    tagsHtml += '</div>';
+
+    let thtml = '';
+    if (!rows.length) thtml = '<div class="usc-empty">No filings in this category.</div>';
+    else {
+        thtml = '<div class="usc-scroll-box"><table class="usc-fin"><thead><tr><th>Filed</th><th>Type</th><th></th></tr></thead><tbody>';
+        for (const f of rows) {
+            thtml += `<tr><td>${uscFmtDate(f.filingDate)}</td><td style="text-align:left">${USC_FILING_LABELS[f.formType]||f.formType}</td>
+                <td><a href="${f.finalLink||f.link}" target="_blank" rel="noreferrer" style="color:var(--g800);font-weight:600;font-size:0.8rem;">View ↗</a></td></tr>`;
+        }
+        thtml += '</tbody></table></div>';
+    }
+
+    document.getElementById('uscFilingsSection').innerHTML = `<div class="usc-section" id="usc-filings">
+        <h3>SEC Filings & Corporate Announcements</h3>
+        <div class="usc-faint" style="font-size:0.72rem;margin:4px 0 10px;">Every regulatory filing with the SEC (last ~2 years).</div>
+        ${tagsHtml}${thtml}</div>`;
+}
+
+// ── Peers ──
+async function uscLoadPeers() {
+    const el = document.getElementById('uscPeersSection');
+    el.innerHTML = '<div class="usc-section" id="usc-peers"><h3>Peer Set</h3><div class="usc-loading">Loading…</div></div>';
+    try {
+        const data = await uscFetch('/company/'+uscCurrentSymbol+'/peers');
+        let peers = [];
+        if (Array.isArray(data)) peers = data.map(p=>p.symbol??p).filter(Boolean);
+        else peers = data?.peersList??data?.peers??[];
+
+        if (!peers.length) {
+            el.innerHTML = '<div class="usc-section" id="usc-peers"><h3>Peer Set</h3><div class="usc-empty">No peers found.</div></div>';
+            return;
+        }
+
+        let html = '<div class="usc-co-tags">';
+        for (const p of peers.slice(0,24)) {
+            html += `<a class="usc-tag" style="cursor:pointer;text-decoration:none;" onclick="uscLoadCompany('${p}')">${p}</a>`;
+        }
+        html += '</div>';
+        el.innerHTML = `<div class="usc-section" id="usc-peers"><h3>Peer Set</h3>${html}</div>`;
+    } catch(e) {
+        el.innerHTML = '<div class="usc-section" id="usc-peers"><h3>Peer Set</h3><div class="usc-error">Could not load peers.</div></div>';
+    }
+}
+
+// ── News ──
+async function uscLoadNews() {
+    const el = document.getElementById('uscNewsSection');
+    el.innerHTML = '<div class="usc-section" id="usc-news"><h3>News & Developments</h3><div class="usc-loading">Loading…</div></div>';
+    try {
+        const data = await uscFetch('/company/'+uscCurrentSymbol+'/news');
+        const items = (data||[]).slice(0,12);
+        if (!items.length) {
+            el.innerHTML = '<div class="usc-section" id="usc-news"><h3>News & Developments</h3><div class="usc-empty">No recent news.</div></div>';
+            return;
+        }
+        let html = '';
+        for (const n of items) {
+            html += `<div class="usc-news-item"><a href="${n.url}" target="_blank" rel="noreferrer">${n.title}</a>
+                <div class="src">${n.publisher||n.site||''} · ${uscFmtDate(n.publishedDate||n.date)}</div></div>`;
+        }
+        el.innerHTML = `<div class="usc-section" id="usc-news"><h3>News & Developments</h3>${html}</div>`;
+    } catch(e) {
+        el.innerHTML = '<div class="usc-section" id="usc-news"><h3>News</h3><div class="usc-error">Could not load news.</div></div>';
+    }
+}
+
+// ── Init ──
+// Re-parent the transcript modal to <body>. The page <main> keeps a residual
+// transform (from its page-in animation), which would otherwise trap this
+// position:fixed modal inside the scrolled content instead of the viewport.
+(function () {
+    const m = document.getElementById('uscTxModal');
+    if (m && m.parentNode !== document.body) document.body.appendChild(m);
+})();
+uscLoadWhatsapp();
+uscLoadTracked();
+</script>
+{% endblock %}

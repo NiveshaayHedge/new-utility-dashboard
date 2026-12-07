@@ -1,0 +1,228 @@
+{#
+  Shared pieces for the Reimbursement pages (include once per page):
+    rbBillChip(...)     "Bill N  View · Download" chip (+ optional remove ×)
+    rbStatusBadge(...)  coloured status badge
+    rbOpenText({...})   small editor box for remarks / comments (max 1000 chars)
+    rbOpenHistory(...)  "History" popup for one claim / org-card entry (admin)
+  All text from the database is HTML-escaped with rbEsc before it is shown.
+#}
+<style>
+.rb-chip { display:inline-flex; align-items:center; gap:6px; background:#f0fdf4; border:1px solid #bbf7d0;
+           border-radius:8px; padding:3px 6px 3px 8px; margin:2px 6px 2px 0; white-space:nowrap; font-size:0.74rem; }
+.rb-chip b { color:#0d3d21; font-weight:700; }
+.rb-chip a { text-decoration:none; font-weight:600; }
+.rb-chip a.rb-view { color:#15803d; }
+.rb-chip a.rb-dl { color:#2563eb; }
+.rb-chip a:hover { text-decoration:underline; }
+.rb-chip .rb-x { background:none; border:none; cursor:pointer; color:#94a3b8; font-size:0.95rem; line-height:1; padding:0 2px; }
+.rb-chip .rb-x:hover { color:#dc2626; }
+.rb-badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:0.72rem; font-weight:700; letter-spacing:0.02em; }
+.rb-remark { font-size:0.78rem; color:#334155; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px;
+             padding:6px 9px; max-width:260px; white-space:pre-wrap; word-break:break-word; }
+.rb-remark-label { font-size:0.66rem; font-weight:700; letter-spacing:0.05em; text-transform:uppercase; margin-bottom:2px; }
+.rb-mini-btn { background:none; border:none; cursor:pointer; font-size:0.72rem; font-weight:600; padding:0; }
+.rb-icon-btn { display:inline-flex; align-items:center; gap:4px; padding:4px 9px; font-size:0.72rem; font-weight:600;
+               border-radius:7px; border:1px solid #e2e8f0; background:#fff; color:#475569; cursor:pointer;
+               text-decoration:none; white-space:nowrap; }
+.rb-icon-btn:hover { background:#f8fafc; border-color:#cbd5e1; }
+.rb-kind { display:inline-block; min-width:58px; font-size:0.66rem; font-weight:700; letter-spacing:0.05em;
+           text-transform:uppercase; color:#64748b; }
+.rb-group-label { font-size:0.62rem; font-weight:700; letter-spacing:0.06em; text-transform:uppercase;
+                  color:#94a3b8; margin-bottom:3px; text-align:left; }
+</style>
+
+<!-- Text editor (remarks / comments) -->
+<div id="rbTextWrap" onclick="if(event.target===this) rbCloseText()" style="display:none;position:fixed;inset:0;z-index:600;background:rgba(0,0,0,0.3);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:20px;">
+    <div style="width:480px;max-width:100%;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,0.12);">
+        <div style="padding:18px 22px 14px;border-bottom:1px solid #f1f5f9;display:flex;align-items:center;justify-content:space-between;">
+            <div>
+                <h2 id="rbTextTitle" style="font-size:1rem;font-weight:700;color:#0d3d21;"></h2>
+                <p id="rbTextSub" style="font-size:0.78rem;color:#94a3b8;margin-top:2px;"></p>
+            </div>
+            <button type="button" onclick="rbCloseText()" style="width:32px;height:32px;border:none;background:#f1f5f9;border-radius:8px;cursor:pointer;font-size:1.1rem;color:#64748b;">&times;</button>
+        </div>
+        <div style="padding:18px 22px 22px;">
+            <textarea id="rbTextArea" class="form-input" rows="4" maxlength="1000" style="resize:vertical;min-height:90px;" oninput="rbTextCount()"></textarea>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 16px;">
+                <span id="rbTextHint" style="font-size:0.74rem;color:#94a3b8;"></span>
+                <span id="rbTextCounter" style="font-size:0.72rem;color:#94a3b8;"></span>
+            </div>
+            <div style="display:flex;gap:10px;justify-content:flex-end;">
+                <button type="button" class="btn-ghost" onclick="rbCloseText()" style="padding:9px 18px;">Cancel</button>
+                <button type="button" id="rbTextSave" class="btn-primary" onclick="rbSaveText()" style="padding:9px 20px;min-width:120px;">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- History popup -->
+<div id="rbHistWrap" onclick="if(event.target===this) rbCloseHistory()" style="display:none;position:fixed;inset:0;z-index:600;background:rgba(0,0,0,0.3);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:20px;">
+    <div style="width:640px;max-width:100%;max-height:80vh;background:#fff;border-radius:18px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,0.12);">
+        <div style="padding:18px 22px 14px;border-bottom:1px solid #f1f5f9;display:flex;align-items:center;justify-content:space-between;">
+            <div>
+                <h2 style="font-size:1rem;font-weight:700;color:#0d3d21;">Status history</h2>
+                <p id="rbHistSub" style="font-size:0.78rem;color:#94a3b8;margin-top:2px;"></p>
+            </div>
+            <button type="button" onclick="rbCloseHistory()" style="width:32px;height:32px;border:none;background:#f1f5f9;border-radius:8px;cursor:pointer;font-size:1.1rem;color:#64748b;">&times;</button>
+        </div>
+        <div id="rbHistBody" style="padding:16px 22px 22px;overflow-y:auto;"></div>
+    </div>
+</div>
+
+<script>
+function rbEsc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// "Bill N  View · Download" — View opens in a new tab (PDF viewer / image),
+// Download adds ?dl=1. removeJs (optional) is the onclick for the × button.
+function rbBillChip(url, label, fileName, removeJs) {
+    return `<span class="rb-chip" title="${rbEsc(fileName || label)}"><b>${rbEsc(label)}</b>` +
+        `<a class="rb-view" href="${url}" target="_blank" rel="noopener">View</a>` +
+        `<a class="rb-dl" href="${url}?dl=1">Download</a>` +
+        (removeJs ? `<button type="button" class="rb-x" onclick="${removeJs}" title="Remove ${rbEsc(label)}">&times;</button>` : '') +
+        `</span>`;
+}
+
+const RB_BADGE = {
+    draft:     ['Draft',     'background:#f1f5f9;color:#475569;'],
+    pending:   ['Pending',   'background:#fef3c7;color:#92400e;'],
+    approved:  ['Approved',  'background:#dcfce7;color:#15803d;'],
+    completed: ['Completed', 'background:#dcfce7;color:#15803d;'],
+    verified:  ['Verified',  'background:#dcfce7;color:#15803d;'],
+    rejected:  ['Rejected',  'background:#fee2e2;color:#b91c1c;'],
+};
+function rbStatusBadge(status) {
+    const [label, style] = RB_BADGE[status] || [String(status || ''), 'background:#f1f5f9;color:#475569;'];
+    return `<span class="rb-badge" style="${style}">${rbEsc(label)}</span>`;
+}
+
+// noLabel = true: no "Payment:" / "Bills:" prefix (used when the column header
+// already says it, as on the admin page).
+// Org card status cell: badge + "Completed / Rejected on <IST> by <admin>"
+// (or "Pending since ..." / "Moved back to Pending on ... by ...") and, for a
+// rejected entry, the admin's reason in red.
+function rbOrgCardStatus(p, noLabel) {
+    let html = `<div>${noLabel ? '' : '<span class="rb-kind">Payment:</span>'}${rbStatusBadge(p.status)}</div>`;
+    if (p.status_text)
+        html += `<div style="font-size:0.7rem;color:#64748b;margin-top:3px;line-height:1.35;">${rbEsc(p.status_text)}` +
+            (p.decided_by ? ` by <b style="color:#475569;">${rbEsc(p.decided_by)}</b>` : '') + `</div>`;
+    if (p.status === 'rejected' && p.admin_remark)
+        html += `<div style="color:#dc2626;font-size:0.76rem;font-weight:600;margin-top:4px;max-width:230px;white-space:pre-wrap;word-break:break-word;">Reason: ${rbEsc(p.admin_remark)}</div>`;
+    return html;
+}
+
+// Org card bill check: "Bills: <badge>" + "Verified / Rejected on <IST> by
+// <admin>" (or "Waiting for check") and, when rejected, the reason in red.
+function rbOrgCardBills(p, noLabel) {
+    const st = p.bill_status || 'pending';
+    let html = noLabel ? `<div>${rbStatusBadge(st)}</div>`
+                       : `<div style="margin-top:9px;"><span class="rb-kind">Bills:</span>${rbStatusBadge(st)}</div>`;
+    if (p.bill_status_text)
+        html += `<div style="font-size:0.7rem;color:#64748b;margin-top:3px;line-height:1.35;">${rbEsc(p.bill_status_text)}` +
+            (p.bill_decided_by ? ` by <b style="color:#475569;">${rbEsc(p.bill_decided_by)}</b>` : '') + `</div>`;
+    if (st === 'rejected' && p.bill_remark)
+        html += `<div style="color:#dc2626;font-size:0.76rem;font-weight:600;margin-top:4px;max-width:230px;white-space:pre-wrap;word-break:break-word;">Bills reason: ${rbEsc(p.bill_remark)}</div>`;
+    else if (st === 'verified' && p.bill_remark)
+        html += `<div style="color:#15803d;font-size:0.74rem;margin-top:3px;max-width:230px;white-space:pre-wrap;word-break:break-word;">${rbEsc(p.bill_remark)}</div>`;
+    return html;
+}
+
+function rbInr(v) {
+    return '₹' + (v || 0).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+
+// ---- text editor ----
+let rbTextOnSave = null;
+function rbOpenText(opts) {
+    rbTextOnSave = opts.onSave;
+    document.getElementById('rbTextTitle').textContent = opts.title || 'Remark';
+    document.getElementById('rbTextSub').textContent = opts.sub || '';
+    document.getElementById('rbTextHint').textContent = opts.hint || 'Leave empty to clear.';
+    const ta = document.getElementById('rbTextArea');
+    ta.value = opts.value || '';
+    ta.placeholder = opts.placeholder || '';
+    rbTextCount();
+    const btn = document.getElementById('rbTextSave');
+    btn.disabled = false; btn.textContent = 'Save';
+    document.getElementById('rbTextWrap').style.display = 'flex';
+    setTimeout(() => ta.focus(), 30);
+}
+function rbTextCount() {
+    const n = document.getElementById('rbTextArea').value.length;
+    document.getElementById('rbTextCounter').textContent = `${n} / 1000`;
+}
+function rbCloseText() {
+    document.getElementById('rbTextWrap').style.display = 'none';
+    rbTextOnSave = null;
+}
+async function rbSaveText() {
+    if (!rbTextOnSave) return;
+    const btn = document.getElementById('rbTextSave');
+    btn.disabled = true; btn.innerHTML = '<span class="loader"></span> Saving...';
+    try {
+        await rbTextOnSave(document.getElementById('rbTextArea').value.trim());
+        rbCloseText();
+    } catch (e) {
+        showToast(e.message, 'error');
+        btn.disabled = false; btn.textContent = 'Save';
+    }
+}
+
+// ---- history popup (admin) ----
+async function rbOpenHistory(type, id, sub) {
+    document.getElementById('rbHistSub').textContent = sub || '';
+    const body = document.getElementById('rbHistBody');
+    body.innerHTML = '<p style="color:#94a3b8;font-size:0.85rem;">Loading...</p>';
+    document.getElementById('rbHistWrap').style.display = 'flex';
+    try {
+        const res = await fetch(`/reimbursement/api/history/${type}/${id}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not load the history');
+        if (!data.items.length) {
+            body.innerHTML = '<p style="color:#94a3b8;font-size:0.85rem;">No status changes recorded yet. ' +
+                '(Changes are recorded from this update onwards.)</p>';
+            return;
+        }
+        const withKind = data.items.some(h => h.kind);
+        body.innerHTML = `<table class="data-table" style="width:100%;border-collapse:collapse;font-size:0.8rem;">
+            <thead><tr><th style="text-align:left;">When (IST)</th>${withKind ? '<th style="text-align:left;">What</th>' : ''}<th style="text-align:left;">Who</th>
+            <th style="text-align:left;">Change</th><th style="text-align:left;">Remark</th></tr></thead><tbody>` +
+            data.items.map(h => `<tr>
+                <td style="white-space:nowrap;color:#475569;">${rbEsc(h.changed_at)}</td>
+                ${withKind ? `<td style="font-weight:700;color:${h.kind === 'Bills' ? '#7c3aed' : '#0d3d21'};">${rbEsc(h.kind)}</td>` : ''}
+                <td title="${rbEsc(h.by_email)}" style="font-weight:600;color:#0d3d21;">${rbEsc(h.by) || '—'}</td>
+                <td style="white-space:nowrap;">${h.old_status ? rbStatusBadge(h.old_status) + ' → ' : ''}${rbStatusBadge(h.new_status)}</td>
+                <td style="white-space:pre-wrap;color:#334155;">${rbEsc(h.remark) || '<span style="color:#cbd5e1;">—</span>'}</td>
+            </tr>`).join('') + '</tbody></table>';
+    } catch (e) {
+        body.innerHTML = `<p style="color:#dc2626;font-size:0.85rem;">${rbEsc(e.message)}</p>`;
+    }
+}
+function rbCloseHistory() { document.getElementById('rbHistWrap').style.display = 'none'; }
+
+// ---- Excel export of the rows currently shown (admin pages) ----
+function rbExport(url, ids) {
+    const f = document.createElement('form');
+    f.method = 'POST';
+    f.action = url;
+    const i = document.createElement('input');
+    i.type = 'hidden'; i.name = 'ids'; i.value = ids.join(',');
+    f.appendChild(i);
+    document.body.appendChild(f);
+    f.submit();
+    f.remove();
+}
+
+// ---- fill a "user" filter <select> from the page data ----
+function rbFillUserFilter(selectId, rows) {
+    const sel = document.getElementById(selectId);
+    const seen = new Map();
+    rows.forEach(r => { if (r.user_email && !seen.has(r.user_email)) seen.set(r.user_email, r.user_name || r.user_email); });
+    [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1])).forEach(([email, name]) => {
+        const o = document.createElement('option');
+        o.value = email; o.textContent = name === email ? email : `${name} (${email})`;
+        sel.appendChild(o);
+    });
+}
+</script>

@@ -1,0 +1,228 @@
+<!-- Shared: analysis-result table renderer + copy-symbols modal.
+     Included by delivery.html and delivery_result_movement.html. -->
+<style>
+    .dlv-label {
+        display: block;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #64748b;
+        margin-bottom: 5px;
+        letter-spacing: 0.04em;
+    }
+
+    .dlv-result-table th {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: #f8fafc;
+        border-bottom: 2px solid #e2e8f0;
+        cursor: pointer;
+        user-select: none;
+        white-space: nowrap;
+    }
+
+    .dlv-result-table td {
+        border-bottom: 1px solid #f1f5f9;
+        white-space: nowrap;
+    }
+
+    .dlv-pos { color: #16a34a; font-weight: 600; }
+    .dlv-neg { color: #dc2626; font-weight: 600; }
+
+    .status-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 10px;
+        border-radius: 99px;
+        font-size: 0.72rem;
+        font-weight: 600;
+    }
+</style>
+<div id="dlvCopyModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.45);z-index:100;align-items:center;justify-content:center;padding:20px;">
+    <div class="card" style="background:#fff;max-width:640px;width:100%;padding:22px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+            <h3 id="dlvCopyModalTitle" style="font-size:0.95rem;font-weight:700;color:#0d3d21;">Copy Symbols</h3>
+            <button onclick="hideDlvCopyModal()" style="color:#94a3b8;font-size:1.2rem;line-height:1;">&times;</button>
+        </div>
+        <textarea id="dlvCopyModalText" readonly rows="6" class="form-input w-full"
+            style="font-family:monospace;font-size:0.78rem;resize:vertical;"></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px;">
+            <button onclick="hideDlvCopyModal()" class="btn-ghost" style="padding:7px 14px;font-size:0.8rem;">Close</button>
+            <button onclick="dlvCopyModalCopy()" class="btn-primary" style="padding:7px 14px;font-size:0.8rem;" id="dlvCopyModalBtn">Copy</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    window._dlvAnalysisRows = [];
+    window._dlvAnalysisShown = [];
+    window._dlvAnalysisSort = { col: null, dir: 1 };
+
+    window.showDlvCopyModal = function (text, label) {
+        const m = document.getElementById('dlvCopyModal');
+        const t = document.getElementById('dlvCopyModalText');
+        const h = document.getElementById('dlvCopyModalTitle');
+        if (h) h.innerText = label || 'Copy Symbols';
+        if (t) t.value = text;
+        if (m) m.style.display = 'flex';
+        if (t) { t.focus(); t.select(); }
+    };
+    window.hideDlvCopyModal = function () {
+        const m = document.getElementById('dlvCopyModal');
+        if (m) m.style.display = 'none';
+    };
+    window.dlvCopyModalCopy = function () {
+        const t = document.getElementById('dlvCopyModalText');
+        if (!t) return;
+        t.focus(); t.select();
+        const done = () => {
+            const b = document.getElementById('dlvCopyModalBtn');
+            if (b) { b.innerText = 'Copied!'; setTimeout(() => b.innerText = 'Copy', 1800); }
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(t.value).then(done).catch(() => { document.execCommand('copy'); done(); });
+        } else { try { document.execCommand('copy'); } catch (_) { } done(); }
+    };
+
+    /* Extract the tradable symbol: BSE display is "scripcode(SYMBOL)" */
+    window.dlvExtractSymbol = function (row) {
+        const m = ('' + (row.Symbol || '')).match(/\(([^)]+)\)/);
+        return m ? m[1] : ('' + (row.Symbol || '')).trim();
+    };
+
+    window.dlvCopySymbols = function (title) {
+        const rows = window._dlvAnalysisShown;
+        if (!rows.length) { showToast('Nothing to copy', 'info'); return; }
+        const prefix = title.includes('NSE') && !title.includes('+') ? 'NSE:'
+            : title.includes('BSE') && !title.includes('+') ? 'BSE:' : '';
+        const hasRank = rows[0] && Object.prototype.hasOwnProperty.call(rows[0], 'delivery_rank');
+        let text;
+        if (title.includes('ATH') && hasRank) {
+            const groups = {};
+            rows.forEach(r => {
+                const rank = r.delivery_rank || 1;
+                (groups[rank] = groups[rank] || []).push(prefix + dlvExtractSymbol(r));
+            });
+            const parts = [];
+            Object.keys(groups).sort((a, b) => Number(a) - Number(b)).forEach(rank => {
+                if (Number(rank) > 1) parts.push('### Rank' + rank);
+                parts.push(...groups[rank]);
+            });
+            text = parts.join(',');
+        } else {
+            text = rows.map(r => prefix + dlvExtractSymbol(r)).join(',');
+        }
+        showDlvCopyModal(text, 'Copy Symbols');
+    };
+
+    /* Generic sortable result table with a Copy Symbols button.
+       columns: [{key,label,num,int,computed}], computed => DLV_QTY*Close. */
+    window.renderDlvAnalysisTable = function (title, columns, data, source, extraToolbarHtml) {
+        window._dlvAnalysisRows = data || [];
+        window._dlvAnalysisCols = columns;
+        window._dlvAnalysisTitle = title;
+        window._dlvAnalysisSort = { col: null, dir: 1 };
+        const box = document.getElementById('dlvAnalysisResult');
+        if (!box) return;
+        box.style.display = 'block';
+        box.innerHTML = `
+            <div class="card" style="padding:18px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+                    <h3 style="font-size:0.95rem;font-weight:700;color:#0d3d21;">${title}
+                        <span id="dlvAnalysisCount" class="status-pill" style="background:#f0fdf4;color:#16a34a;border:1px solid #bbf7d0;margin-left:8px;"></span>
+                    </h3>
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;" id="dlvAnalysisToolbar">
+                        ${extraToolbarHtml || ''}
+                        <button onclick="dlvDownloadCsv()" class="btn-ghost"
+                            style="padding:6px 12px;font-size:0.75rem;font-weight:700;display:inline-flex;align-items:center;gap:6px;">
+                            <i data-lucide="download" style="width:13px;height:13px;"></i> Download CSV</button>
+                        <button onclick="dlvCopySymbols('${title.replace(/'/g, "\\'")}')" class="btn-ghost"
+                            style="padding:6px 12px;font-size:0.75rem;font-weight:700;">Copy Symbols</button>
+                    </div>
+                </div>
+                <div style="max-height:560px;overflow:auto;">
+                    <table class="data-table w-full dlv-result-table">
+                        <thead><tr id="dlvAnalysisHead"></tr></thead>
+                        <tbody id="dlvAnalysisBody"></tbody>
+                    </table>
+                </div>
+            </div>`;
+        window._dlvAnalysisRender = function () {
+            const head = document.getElementById('dlvAnalysisHead');
+            const body = document.getElementById('dlvAnalysisBody');
+            const count = document.getElementById('dlvAnalysisCount');
+            if (!head || !body) return;
+            head.innerHTML = columns.map(c => {
+                const arrow = window._dlvAnalysisSort.col === c.key ? (window._dlvAnalysisSort.dir === 1 ? ' ▲' : ' ▼') : ' ↕';
+                return `<th style="padding:12px 14px;font-size:0.72rem;color:#64748b;text-align:${(c.num || c.int || c.computed) ? 'right' : 'left'};" onclick="dlvAnalysisSortBy('${c.key}')">${c.label}<span style="opacity:0.5;">${arrow}</span></th>`;
+            }).join('');
+
+            let rows = window.dlvAnalysisFilter ? window.dlvAnalysisFilter([...window._dlvAnalysisRows]) : [...window._dlvAnalysisRows];
+            const { col, dir } = window._dlvAnalysisSort;
+            if (col) {
+                const cObj = columns.find(c => c.key === col) || {};
+                rows.sort((a, b) => {
+                    let va, vb;
+                    if (cObj.computed) { va = Number(a.DLV_QTY || 0) * Number(a.Close || 0); vb = Number(b.DLV_QTY || 0) * Number(b.Close || 0); }
+                    else if (cObj.num || cObj.int) { va = Number(a[col] || 0); vb = Number(b[col] || 0); }
+                    else if (col === 'Date') { va = new Date(a[col]).getTime(); vb = new Date(b[col]).getTime(); }
+                    else { va = ('' + (a[col] || '')).toLowerCase(); vb = ('' + (b[col] || '')).toLowerCase(); }
+                    return (va < vb ? -1 : va > vb ? 1 : 0) * dir;
+                });
+            }
+            window._dlvAnalysisShown = rows;
+            const fmt = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const fmtInt = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+            body.innerHTML = rows.length ? rows.map(r => `<tr>${columns.map(c => {
+                let v;
+                let cls = '';
+                if (c.computed) v = fmtInt.format(Math.floor(Number(r.DLV_QTY || 0) * Number(r.Close || 0)));
+                else if (c.int) v = r[c.key] == null ? '-' : fmtInt.format(Math.floor(r[c.key]));
+                else if (c.num) v = r[c.key] == null ? '-' : fmt.format(Number(r[c.key]));
+                else v = r[c.key] ?? '-';
+                if (c.key === 'PerCh') cls = Number(r[c.key]) > 0 ? 'dlv-pos' : (Number(r[c.key]) < 0 ? 'dlv-neg' : '');
+                return `<td class="${cls}" style="padding:10px 14px;font-size:0.83rem;text-align:${(c.num || c.int || c.computed) ? 'right' : 'left'};">${v}</td>`;
+            }).join('')}</tr>`).join('')
+                : `<tr><td colspan="${columns.length}" style="padding:40px;text-align:center;color:#94a3b8;">No data found</td></tr>`;
+            if (count) count.innerText = rows.length + ' rows';
+        };
+        window._dlvAnalysisRender();
+        if (window.lucide) lucide.createIcons();
+    };
+
+    /* Download the CURRENTLY SHOWN rows (filters + sort applied) as a CSV
+       with exactly the visible columns. Pure client-side (Blob). */
+    window.dlvDownloadCsv = function () {
+        const rows = window._dlvAnalysisShown || [];
+        const cols = window._dlvAnalysisCols || [];
+        if (!rows.length || !cols.length) { showToast('Nothing to download', 'error'); return; }
+        const esc = v => {
+            v = v == null ? '' : String(v);
+            return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+        };
+        const cell = (r, c) => {
+            if (c.computed) return Math.floor(Number(r.DLV_QTY || 0) * Number(r.Close || 0));
+            return r[c.key] ?? '';
+        };
+        const lines = [cols.map(c => esc(c.label)).join(',')];
+        rows.forEach(r => lines.push(cols.map(c => esc(cell(r, c))).join(',')));
+        const name = ((window._dlvAnalysisTitle || 'export')
+            .replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+            || 'export') + '_' + new Date().toISOString().slice(0, 10) + '.csv';
+        // \ufeff BOM so Excel opens it with correct encoding.
+        const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+        showToast(`Downloaded ${rows.length} rows — ${name}`);
+    };
+
+    window.dlvAnalysisSortBy = function (col) {
+        if (window._dlvAnalysisSort.col === col) window._dlvAnalysisSort.dir *= -1;
+        else window._dlvAnalysisSort = { col, dir: 1 };
+        if (window._dlvAnalysisRender) window._dlvAnalysisRender();
+    };
+</script>

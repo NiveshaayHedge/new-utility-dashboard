@@ -1,0 +1,462 @@
+{% extends 'base.html' %}
+
+{% block title %}Utility Dashboard{% endblock %}
+
+{% block content %}
+<!-- Page Header -->
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;">
+    <div>
+        <h1 style="font-size:1.6rem;font-weight:700;color:#0d3d21;letter-spacing:-0.03em;">Delivery Dash</h1>
+        <p style="color:#64748b;font-size:0.875rem;margin-top:3px;">NSE / BSE delivery volumes, ATH delivery analysis.</p>
+    </div>
+    <div style="display:flex;gap:10px;">
+        {% if is_delivery_admin %}
+        <a href="/delivery/admin" class="btn-primary"
+            style="display:inline-flex;align-items:center;gap:8px;padding:8px 14px;font-size:0.8rem;">
+            <i data-lucide="shield" style="width:15px;height:15px;"></i> Admin Panel
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+<!-- View Tabs -->
+<div style="display:flex;gap:6px;margin-bottom:18px;background:#f1f5f9;border-radius:10px;padding:4px;width:fit-content;">
+    <button type="button" id="dlvTabData" onclick="setDeliveryTab('data')" class="dlv-tab dlv-tab-active">Delivery Data</button>
+    <button type="button" id="dlvTabDaily" onclick="setDeliveryTab('daily')" class="dlv-tab">Daily ATH</button>
+    <button type="button" id="dlvTabWeekly" onclick="setDeliveryTab('weekly')" class="dlv-tab">Weekly ATH</button>
+</div>
+
+<!-- ── Delivery Data Panel ── -->
+<div id="dlvDataPanel">
+    <div class="card p-5 mb-6">
+        <div class="grid grid-cols-1 md:grid-cols-4 lg:grid-cols-5 gap-4 items-end">
+            <div class="lg:col-span-2" style="position:relative;">
+                <label class="dlv-label">SELECT STOCK</label>
+                <input type="text" id="dlvStockFilter" class="form-input" placeholder="Search stocks (e.g. RELIANCE-NSE)..."
+                    autocomplete="off">
+                <div id="dlvStockDropdown"
+                    style="display:none;position:absolute;top:100%;left:0;right:0;margin-top:4px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,0.08);z-index:50;max-height:280px;overflow-y:auto;">
+                </div>
+            </div>
+            <div>
+                <label class="dlv-label">AGGREGATION</label>
+                <select id="dlvAggregation" class="form-input">
+                    <option value="Day" selected>Day</option>
+                    <option value="Week">Week</option>
+                    <option value="Month">Month</option>
+                </select>
+            </div>
+            <div>
+                <label class="dlv-label">START DATE</label>
+                <input type="date" id="dlvStartDate" class="form-input" value="2020-01-01">
+            </div>
+            <div>
+                <label class="dlv-label">END DATE</label>
+                <input type="date" id="dlvEndDate" class="form-input">
+            </div>
+        </div>
+        <p id="dlvFreshness" style="font-size:0.72rem;color:#94a3b8;margin-top:10px;display:none;"></p>
+    </div>
+
+    <div class="card" style="max-height:640px;overflow-y:auto;">
+        <table class="data-table w-full" id="dlvDataTable">
+            <thead>
+                <tr id="dlvDataHead"></tr>
+            </thead>
+            <tbody id="dlvDataBody">
+                <tr><td colspan="10" style="padding:40px;text-align:center;color:#94a3b8;">Select a stock to display data</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ── Analysis Panel (Daily + Weekly share the result area) ── -->
+<div id="dlvDailyPanel" style="display:none;">
+    <div class="card p-5 mb-6">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+            <div>
+                <label class="dlv-label">SOURCE</label>
+                <select id="dlvDailySource" class="form-input">
+                    <option value="NSE" selected>NSE</option>
+                    <option value="BSE">BSE</option>
+                    <option value="COMBINED">NSE + BSE</option>
+                </select>
+            </div>
+            <div>
+                <label class="dlv-label">DATE (LATEST IF EMPTY)</label>
+                <input type="date" id="dlvDailyDate" class="form-input">
+            </div>
+            <div>
+                <button type="button" onclick="fetchDailyATH()" class="btn-primary"
+                    style="width:100%;padding:10px;display:flex;align-items:center;justify-content:center;gap:8px;">
+                    <i data-lucide="bar-chart-3" style="width:16px;height:16px;"></i> Get Daily ATH
+                </button>
+            </div>
+        </div>
+        <p style="font-size:0.72rem;color:#94a3b8;margin-top:10px;">Stocks whose delivery volume on the selected day ranks
+            in the top 13 of their entire history.</p>
+    </div>
+</div>
+
+<div id="dlvWeeklyPanel" style="display:none;">
+    <div class="card p-5 mb-6">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+            <div>
+                <label class="dlv-label">SOURCE</label>
+                <select id="dlvWeeklySource" class="form-input">
+                    <option value="NSE" selected>NSE</option>
+                    <option value="BSE">BSE</option>
+                    <option value="COMBINED">NSE + BSE</option>
+                </select>
+            </div>
+            <div>
+                <button type="button" onclick="fetchWeeklyATH()" class="btn-primary"
+                    style="width:100%;padding:10px;display:flex;align-items:center;justify-content:center;gap:8px;">
+                    <i data-lucide="calendar-range" style="width:16px;height:16px;"></i> Get Weekly ATH
+                </button>
+            </div>
+        </div>
+        <p style="font-size:0.72rem;color:#94a3b8;margin-top:10px;">Stocks whose current-week delivery volume beats every
+            previous week in their history.</p>
+    </div>
+</div>
+
+<!-- Shared analysis result area -->
+<div id="dlvAnalysisResult" style="display:none;"></div>
+
+<!-- Loading overlay (fixed + centered so it is visible wherever the user is) -->
+<div id="dlvLoading"
+    style="display:none;position:fixed;inset:0;z-index:400;background:rgba(255,255,255,0.72);backdrop-filter:blur(2px);align-items:center;justify-content:center;flex-direction:column;">
+    <div class="loader" style="border-width:4px;border-top-color:#1f7a42;width:36px;height:36px;margin-bottom:16px;"></div>
+    <h3 style="font-size:1rem;font-weight:700;color:#0d3d21;" id="dlvLoadingText">Loading...</h3>
+</div>
+
+{% include 'delivery_shared.html' %}
+
+<style>
+    .dlv-label {
+        display: block;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #64748b;
+        margin-bottom: 5px;
+        letter-spacing: 0.04em;
+    }
+
+    .dlv-tab {
+        padding: 7px 18px;
+        border-radius: 8px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: #64748b;
+        letter-spacing: 0.02em;
+        transition: all 0.15s;
+    }
+
+    .dlv-tab-active {
+        background: #fff;
+        color: #0d3d21;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+    }
+
+    #dlvDataTable th, .dlv-result-table th {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: #f8fafc;
+        border-bottom: 2px solid #e2e8f0;
+        cursor: pointer;
+        user-select: none;
+        white-space: nowrap;
+    }
+
+    #dlvDataTable td, .dlv-result-table td {
+        border-bottom: 1px solid #f1f5f9;
+        white-space: nowrap;
+    }
+
+    .dlv-pos { color: #16a34a; font-weight: 600; }
+    .dlv-neg { color: #dc2626; font-weight: 600; }
+
+    tr.dlv-latest td { background: #f0faf4; }
+
+    .dlv-suggest-item {
+        padding: 8px 14px;
+        cursor: pointer;
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: #0d3d21;
+        border-bottom: 1px solid #f1f5f9;
+    }
+
+    .dlv-suggest-item:hover, .dlv-suggest-item.highlight { background: #f0faf4; }
+</style>
+
+<script>
+    window._dlvStocks = window._dlvStocks || [];
+    window._dlvStockData = [];
+    window._dlvSort = { col: 'date', dir: -1 };
+
+    const DLV_DATA_COLUMNS = [
+        { key: 'date', label: 'Date' },
+        { key: 'open', label: 'Open (₹)', num: true },
+        { key: 'high', label: 'High (₹)', num: true },
+        { key: 'low', label: 'Low (₹)', num: true },
+        { key: 'close', label: 'Close (₹)', num: true },
+        { key: 'volume', label: 'Volume', int: true },
+        { key: 'delivery_volume', label: 'Delivery Vol.', int: true },
+        { key: 'delivery_percent', label: 'Dlv %', num: true },
+        { key: 'adt', label: 'ADT', num: true },
+        { key: 'per_change', label: 'PerChange', num: true, signed: true },
+    ];
+
+    window.setDeliveryTab = function (tab) {
+        const map = { data: 'dlvDataPanel', daily: 'dlvDailyPanel', weekly: 'dlvWeeklyPanel' };
+        const tabs = { data: 'dlvTabData', daily: 'dlvTabDaily', weekly: 'dlvTabWeekly' };
+        Object.keys(map).forEach(k => {
+            const p = document.getElementById(map[k]);
+            const t = document.getElementById(tabs[k]);
+            if (p) p.style.display = k === tab ? 'block' : 'none';
+            if (t) t.classList.toggle('dlv-tab-active', k === tab);
+        });
+        const res = document.getElementById('dlvAnalysisResult');
+        if (res) res.style.display = tab === 'data' ? 'none' : (res.innerHTML ? 'block' : 'none');
+        if (tab === 'data' && !window._dlvStocks.length) loadDlvStocks();
+    };
+
+    window.dlvShowLoading = function (msg) {
+        const l = document.getElementById('dlvLoading');
+        const t = document.getElementById('dlvLoadingText');
+        if (t) t.innerText = msg || 'Loading...';
+        if (l) l.style.display = 'flex';
+    };
+    window.dlvHideLoading = function () {
+        const l = document.getElementById('dlvLoading');
+        if (l) l.style.display = 'none';
+    };
+
+    // ── Stock list + typeahead ──
+    window.loadDlvStocks = async function () {
+        const inp = document.getElementById('dlvStockFilter');
+        const origPlaceholder = inp ? inp.placeholder : '';
+        if (inp) { inp.disabled = true; inp.placeholder = 'Loading stock list…'; }
+        try {
+            const res = await fetch('/delivery/api/stocks');
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            window._dlvStocks = (data || []).map(s => s.symbol);
+        } catch (e) {
+            showToast('Failed to load stock list: ' + e.message, 'error');
+        } finally {
+            if (inp) { inp.disabled = false; inp.placeholder = origPlaceholder; }
+        }
+    };
+
+    // ── Data freshness (NSE vs BSE latest available date) ──
+    window._dlvLatest = {};
+    window.loadDlvLatestDates = async function () {
+        try {
+            const res = await fetch('/delivery/api/latest-dates');
+            if (!res.ok) return;
+            window._dlvLatest = await res.json() || {};
+            const el = document.getElementById('dlvFreshness');
+            if (el && (window._dlvLatest.NSE || window._dlvLatest.BSE)) {
+                el.innerHTML = `Data updated till — NSE: <b>${window._dlvLatest.NSE || 'N/A'}</b>
+                    &nbsp;·&nbsp; BSE: <b>${window._dlvLatest.BSE || 'N/A'}</b>`
+                    + (window._dlvLatest.BSE && window._dlvLatest.NSE && window._dlvLatest.BSE < window._dlvLatest.NSE
+                        ? ' &nbsp;(BSE publishes its delivery file later, so it can lag NSE by a day)' : '');
+                el.style.display = 'block';
+            }
+        } catch (e) { /* non-critical */ }
+    };
+
+    window.dlvRenderDropdown = function (items) {
+        const dd = document.getElementById('dlvStockDropdown');
+        if (!dd) return;
+        if (!items.length) { dd.style.display = 'none'; return; }
+        dd.innerHTML = items.slice(0, 40).map(s =>
+            `<div class="dlv-suggest-item" onmousedown="dlvPickStock('${s}')">${s}</div>`).join('');
+        dd.style.display = 'block';
+    };
+
+    window.dlvPickStock = function (symbol) {
+        const inp = document.getElementById('dlvStockFilter');
+        if (inp) inp.value = symbol;
+        const dd = document.getElementById('dlvStockDropdown');
+        if (dd) dd.style.display = 'none';
+        loadDlvStockData();
+    };
+
+    // ── Per-stock data table ──
+    window.loadDlvStockData = async function () {
+        const stock = (document.getElementById('dlvStockFilter').value || '').trim();
+        const start = document.getElementById('dlvStartDate').value;
+        const end = document.getElementById('dlvEndDate').value;
+        const agg = document.getElementById('dlvAggregation').value;
+        if (!stock || !start || !end) {
+            if (stock && (!start || !end)) showToast('Select a start and end date first.', 'error');
+            return;
+        }
+        window._dlvLastQuery = { stock, start, end };
+        dlvShowLoading('Fetching ' + stock + '...');
+        const tbody = document.getElementById('dlvDataBody');
+        if (tbody) tbody.innerHTML = `<tr><td colspan="10" style="padding:40px;text-align:center;color:#64748b;">
+            <span class="loader" style="display:inline-block;vertical-align:middle;border-width:3px;border-top-color:#1f7a42;width:18px;height:18px;margin-right:10px;"></span>
+            Fetching ${stock} data…</td></tr>`;
+        try {
+            const qs = new URLSearchParams({ stock, start_date: start, end_date: end, aggregation: agg });
+            const res = await fetch('/delivery/api/stock-data?' + qs);
+            const body = await res.json();
+            if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status));
+            window._dlvStockData = body || [];
+            window._dlvSort = { col: 'date', dir: -1 };
+            renderDlvDataTable();
+        } catch (e) {
+            window._dlvStockData = [];
+            renderDlvDataTable();
+            showToast('Error: ' + e.message, 'error');
+        } finally {
+            dlvHideLoading();
+        }
+    };
+
+    window.dlvEmptyMessage = function () {
+        const q = window._dlvLastQuery;
+        if (!q) return 'No data available for the selected criteria';
+        let msg = `No data for <b>${q.stock}</b> between ${q.start} and ${q.end}.`;
+        const ex = q.stock.toUpperCase().endsWith('-BSE') ? 'BSE'
+            : q.stock.toUpperCase().endsWith('-NSE') ? 'NSE' : null;
+        const latest = ex ? window._dlvLatest[ex] : null;
+        if (latest && q.start > latest) {
+            msg += `<br><span style="font-size:0.78rem;">${ex} data is only available up to
+                <b>${latest}</b> — adjust the date range to see data.</span>`;
+        } else if (latest) {
+            msg += `<br><span style="font-size:0.78rem;">${ex} data is updated till <b>${latest}</b>.</span>`;
+        }
+        return msg;
+    };
+
+    window.renderDlvDataTable = function () {
+        const head = document.getElementById('dlvDataHead');
+        const body = document.getElementById('dlvDataBody');
+        if (!head || !body) return;
+        head.innerHTML = DLV_DATA_COLUMNS.map(c => {
+            const arrow = window._dlvSort.col === c.key ? (window._dlvSort.dir === 1 ? ' ▲' : ' ▼') : '';
+            return `<th style="padding:12px 14px;font-size:0.72rem;color:#64748b;text-align:${c.num || c.int ? 'right' : 'left'};" onclick="dlvSortData('${c.key}')">${c.label}${arrow}</th>`;
+        }).join('');
+
+        const rows = [...window._dlvStockData];
+        const { col, dir } = window._dlvSort;
+        rows.sort((a, b) => {
+            let va = col === 'date' ? new Date(a[col]).getTime() : Number(a[col] ?? 0);
+            let vb = col === 'date' ? new Date(b[col]).getTime() : Number(b[col] ?? 0);
+            return (va - vb) * dir;
+        });
+
+        const latest = window._dlvStockData.reduce((m, r) => r.date > m ? r.date : m, '');
+        const fmt = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const fmtInt = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+
+        body.innerHTML = rows.length ? rows.map(r => `
+            <tr class="${r.date === latest ? 'dlv-latest' : ''}">
+                ${DLV_DATA_COLUMNS.map(c => {
+                    let v = r[c.key];
+                    let cls = '';
+                    if (c.signed) cls = v > 0 ? 'dlv-pos' : (v < 0 ? 'dlv-neg' : '');
+                    if (c.int) v = v == null ? 'N/A' : fmtInt.format(Math.floor(v));
+                    else if (c.num) v = v == null ? 'N/A' : fmt.format(v) + (c.key === 'delivery_percent' ? '%' : c.signed ? '%' : '');
+                    return `<td class="${cls}" style="padding:10px 14px;font-size:0.83rem;text-align:${c.num || c.int ? 'right' : 'left'};">${v}</td>`;
+                }).join('')}
+            </tr>`).join('')
+            : `<tr><td colspan="10" style="padding:40px;text-align:center;color:#94a3b8;">${dlvEmptyMessage()}</td></tr>`;
+    };
+
+    window.dlvSortData = function (col) {
+        if (window._dlvSort.col === col) window._dlvSort.dir *= -1;
+        else window._dlvSort = { col, dir: col === 'date' ? -1 : 1 };
+        renderDlvDataTable();
+    };
+
+    // ── Daily / Weekly ATH ──
+    window.fetchDailyATH = async function () {
+        const source = document.getElementById('dlvDailySource').value;
+        const date = document.getElementById('dlvDailyDate').value || '0';
+        const label = source === 'COMBINED' ? 'NSE+BSE' : source;
+        await dlvFetchAnalysis(
+            `/delivery/api/analysis/daily?source=${source}&date=${encodeURIComponent(date)}`,
+            `${label} Top ATH Delivery Stocks`,
+            [
+                { key: 'Symbol', label: 'Symbol' },
+                { key: 'Date', label: 'Date' },
+                { key: 'delivery_rank', label: 'Rank', num: true },
+                { key: 'DLV_QTY', label: 'Delivery Volume', int: true },
+                { key: 'Close', label: 'Close Price', num: true },
+                { key: 'Value', label: 'Value', computed: true },
+            ], source);
+    };
+
+    window.fetchWeeklyATH = async function () {
+        const source = document.getElementById('dlvWeeklySource').value;
+        const label = source === 'COMBINED' ? 'NSE+BSE' : source;
+        await dlvFetchAnalysis(
+            `/delivery/api/analysis/weekly?source=${source}`,
+            `${label} ATH WEEK`,
+            [
+                { key: 'Symbol', label: 'Symbol' },
+                { key: 'Date', label: 'Date' },
+                { key: 'DLV_QTY', label: 'Delivery Volume', int: true },
+                { key: 'Close', label: 'Close Price', num: true },
+                { key: 'Value', label: 'Value', computed: true },
+            ], source);
+    };
+
+    window.dlvFetchAnalysis = async function (url, title, columns, source) {
+        dlvShowLoading('Running analysis...');
+        try {
+            const res = await fetch(url);
+            const body = await res.json();
+            if (!res.ok || !body.success) throw new Error(body.error || ('HTTP ' + res.status));
+            renderDlvAnalysisTable(title, columns, body.data || [], source);
+        } catch (e) {
+            showToast('Error: ' + e.message, 'error');
+        } finally {
+            dlvHideLoading();
+        }
+    };
+
+    // init
+    (function () {
+        const today = new Date().toISOString().split('T')[0];
+        const end = document.getElementById('dlvEndDate');
+        if (end && !end.value) end.value = today;
+        const dd = document.getElementById('dlvDailyDate');
+        if (dd && !dd.value) dd.value = today;
+
+        const inp = document.getElementById('dlvStockFilter');
+        if (inp) {
+            let timer = null;
+            inp.addEventListener('input', e => {
+                clearTimeout(timer);
+                timer = setTimeout(() => {
+                    const q = e.target.value.trim().toLowerCase();
+                    if (!q) { document.getElementById('dlvStockDropdown').style.display = 'none'; return; }
+                    dlvRenderDropdown(window._dlvStocks.filter(s => s.toLowerCase().includes(q)));
+                }, 250);
+            });
+            inp.addEventListener('blur', () => setTimeout(() => {
+                const dd2 = document.getElementById('dlvStockDropdown');
+                if (dd2) dd2.style.display = 'none';
+            }, 150));
+        }
+        ['dlvAggregation', 'dlvStartDate', 'dlvEndDate'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.addEventListener('change', () => {
+                if (document.getElementById('dlvStockFilter').value) loadDlvStockData();
+            });
+        });
+        loadDlvStocks();
+        loadDlvLatestDates();
+        if (window.lucide) lucide.createIcons();
+    })();
+</script>
+{% endblock %}

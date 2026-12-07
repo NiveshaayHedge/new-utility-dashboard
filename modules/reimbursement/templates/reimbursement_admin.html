@@ -1,0 +1,625 @@
+{% extends "base.html" %}
+{% block title %}Reimbursements Admin{% endblock %}
+
+{% block content %}
+<style>
+/* Keep the Actions column on screen when the table is wider than the viewport. */
+.data-table th.oc-sticky, .data-table td.oc-sticky {
+    position: sticky; right: 0; z-index: 1; background: #fff;
+    box-shadow: -8px 0 8px -8px rgba(15, 23, 42, 0.18);
+}
+.data-table th.oc-sticky { background: #f4f7f4; z-index: 2; }
+.data-table tr:hover td.oc-sticky { background: #f7faf7; }
+</style>
+
+<!-- Page Header -->
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:28px;">
+    <div>
+        <h1 style="font-size:1.6rem;font-weight:700;color:#0d3d21;letter-spacing:-0.03em;">
+            All Reimbursements
+        </h1>
+        <p style="color:#64748b;font-size:0.875rem;margin-top:3px;">
+            Review and manage expense claims from all users.
+        </p>
+    </div>
+    <button type="button" onclick="exportExcel()" class="btn-primary" style="display:inline-flex;align-items:center;gap:7px;" title="Download the claims shown below (with the current filters) as an Excel file">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Export to Excel (.xlsx)
+    </button>
+</div>
+
+{% set active_tab = 'admin' %}
+{% include 'reimbursement_tabs.html' %}
+
+<!-- Search & Filters -->
+<div style="background:#fff;border-radius:12px;padding:16px;margin-bottom:20px;box-shadow:0 1px 3px rgba(0,0,0,0.05);display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;">
+    <div style="flex:1;min-width:200px;">
+        <label style="display:block;font-size:0.75rem;font-weight:600;color:#475569;margin-bottom:6px;">SEARCH CLAIMS</label>
+        <input type="text" id="searchInput" placeholder="Search by user, title..." style="width:100%;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;outline:none;" oninput="applyFilters()">
+    </div>
+    <div>
+        <label style="display:block;font-size:0.75rem;font-weight:600;color:#475569;margin-bottom:6px;">SUBMITTED FROM</label>
+        <input type="date" id="dateFrom" style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;outline:none;color:#334155;" onchange="applyFilters()">
+    </div>
+    <div>
+        <label style="display:block;font-size:0.75rem;font-weight:600;color:#475569;margin-bottom:6px;">SUBMITTED TO</label>
+        <input type="date" id="dateTo" style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;outline:none;color:#334155;" onchange="applyFilters()">
+    </div>
+    <div>
+        <label style="display:block;font-size:0.75rem;font-weight:600;color:#475569;margin-bottom:6px;">USER</label>
+        <select id="userFilter" style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;outline:none;color:#334155;background:#fff;width:200px;" onchange="applyFilters()">
+            <option value="all">All users</option>
+        </select>
+    </div>
+    <div>
+        <label style="display:block;font-size:0.75rem;font-weight:600;color:#475569;margin-bottom:6px;">STATUS</label>
+        <select id="statusFilter" style="padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;outline:none;color:#334155;background:#fff;width:120px;" onchange="applyFilters()">
+            <option value="all">All</option>
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+        </select>
+    </div>
+    <button onclick="clearFilters()" class="btn-ghost" style="padding:9px 16px;">Clear</button>
+</div>
+
+<!-- Summary Stats -->
+<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(150px, 1fr));gap:12px;margin-bottom:24px;">
+    <div class="card stat-card" style="padding:16px;text-align:center;position:relative;overflow:hidden;background:#fffbeb;border:1px solid #fde68a;" title="All pending claims, whatever the filters">
+        <p style="font-size:0.72rem;font-weight:700;color:#b45309;letter-spacing:0.04em;margin-bottom:6px;">WAITING FOR ME</p>
+        <p style="font-size:1.6rem;font-weight:800;color:#b45309;" id="statWaiting">0</p>
+    </div>
+    <div class="card stat-card dkgreen" style="padding:16px;text-align:center;">
+        <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">TOTAL CLAIMS</p>
+        <p style="font-size:1.6rem;font-weight:700;color:#0d3d21;" id="statTotal">{{ claims|length }}</p>
+    </div>
+    <div class="card stat-card" style="padding:16px;text-align:center;position:relative;overflow:hidden;">
+        <div style="position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#f59e0b,#fbbf24);border-radius:14px 14px 0 0;"></div>
+        <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">PENDING</p>
+        <p style="font-size:1.6rem;font-weight:700;color:#d97706;" id="statPending">0</p>
+    </div>
+    <div class="card stat-card green" style="padding:16px;text-align:center;">
+        <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">APPROVED</p>
+        <p style="font-size:1.6rem;font-weight:700;color:#16a34a;" id="statApproved">0</p>
+    </div>
+    <div class="card stat-card red" style="padding:16px;text-align:center;">
+        <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">REJECTED</p>
+        <p style="font-size:1.6rem;font-weight:700;color:#dc2626;" id="statRejected">0</p>
+    </div>
+    <div class="card stat-card green" style="padding:16px;text-align:center;">
+        <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">APPROVED AMOUNT</p>
+        <p style="font-size:1.3rem;font-weight:700;color:#15803d;" id="statApprovedAmount">₹0</p>
+    </div>
+    <div class="card stat-card blue" style="padding:16px;text-align:center;">
+        <p style="font-size:0.72rem;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-bottom:6px;">TOTAL AMOUNT</p>
+        <p style="font-size:1.3rem;font-weight:700;color:#1d4ed8;" id="statAmount">₹0</p>
+    </div>
+</div>
+
+<!-- Claims Table -->
+<div class="card" style="overflow:hidden;">
+    <div style="overflow-x:auto;">
+        <table class="data-table" style="width:100%;border-collapse:collapse;" id="claimsTable">
+            <thead>
+                <tr>
+                    <th style="text-align:left;">#</th>
+                    <th style="text-align:left;">Submitted By</th>
+                    <th style="text-align:left;">Title</th>
+                    <th style="text-align:left;">Date Range</th>
+                    <th style="text-align:right;">Amount</th>
+                    <th style="text-align:center;">Status</th>
+                    <th style="text-align:left;">Submitted</th>
+                    <th style="text-align:left;">Action Taken</th>
+                    <th style="text-align:center;">Summary PDF</th>
+                    <th style="text-align:center;" class="oc-sticky">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="claimsBody">
+            </tbody>
+        </table>
+    </div>
+    <!-- Empty state -->
+    <div id="emptyState" style="display:none;padding:60px 20px;text-align:center;">
+        <div style="width:56px;height:56px;background:linear-gradient(135deg,#f0fdf4,#dcfce7);border-radius:14px;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1f7a42" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="m9 15 3-3 3 3"/></svg>
+        </div>
+        <p style="font-size:0.95rem;font-weight:600;color:#475569;margin-bottom:4px;">No claims found</p>
+        <p style="font-size:0.82rem;color:#94a3b8;">No reimbursement claims match the selected filters.</p>
+    </div>
+</div>
+
+<!-- Detail Modal -->
+<div id="detailModalWrap" onclick="if(event.target===this) closeDetailModal()" style="display:none;position:fixed;inset:0;z-index:400;background:rgba(0,0,0,0.25);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:20px;">
+    <div id="detailModal" style="width:760px;max-width:100%;max-height:85vh;background:#fff;border-radius:18px;display:flex;flex-direction:column;transition:transform 0.22s cubic-bezier(0.4,0,0.2,1),opacity 0.22s ease;transform:scale(0.95);opacity:0;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,0.12);">
+        <div style="padding:20px 24px 16px;border-bottom:1px solid #f1f5f9;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
+            <div>
+                <h2 id="detailTitle" style="font-size:1rem;font-weight:700;color:#0d3d21;">Claim Details</h2>
+                <p id="detailMeta" style="font-size:0.78rem;color:#94a3b8;margin-top:2px;"></p>
+            </div>
+            <button onclick="closeDetailModal()" style="width:32px;height:32px;border:none;background:#f1f5f9;border-radius:8px;cursor:pointer;font-size:1.1rem;color:#64748b;" onmouseover="this.style.background='#e2e8f0'" onmouseout="this.style.background='#f1f5f9'">&times;</button>
+        </div>
+        <div style="flex:1;overflow-y:auto;padding:20px 24px;">
+            <!-- Status badge and date -->
+            <div style="margin-bottom:16px;display:flex;align-items:center;gap:12px;">
+                <div id="detailStatusWrap"></div>
+                <div id="detailActionDateWrap" style="display:none;font-size:0.8rem;color:#64748b;font-weight:500;">
+                    Action taken on: <span id="detailActionDate" style="color:#0d3d21;"></span>
+                </div>
+                <div id="detailActionByWrap" style="display:none;font-size:0.8rem;color:#64748b;font-weight:500;">
+                    <span id="detailActionByLabel">by</span> <span id="detailActionBy" style="color:#0d3d21;font-weight:600;"></span>
+                </div>
+            </div>
+            <!-- Items table -->
+            <div style="overflow:auto;border-radius:10px;border:1px solid #e2e8f0;margin-bottom:16px;">
+                <table class="data-table" style="width:100%;border-collapse:collapse;font-size:0.82rem;">
+                    <thead>
+                        <tr>
+                            <th style="text-align:left;">SN</th>
+                            <th style="text-align:left;">Date</th>
+                            <th style="text-align:left;">Description</th>
+                            <th style="text-align:left;">Type</th>
+                            <th style="text-align:left;">Bills</th>
+                            <th style="text-align:right;">Amount (₹)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="detailItemsBody"></tbody>
+                    <tfoot>
+                        <tr style="background:#f0fdf4;">
+                            <td colspan="5" style="padding:10px 14px;font-weight:700;color:#0d3d21;font-size:0.85rem;">Total</td>
+                            <td style="padding:10px 14px;text-align:right;font-weight:700;color:#0d3d21;font-size:0.85rem;" id="detailTotal"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+            <!-- Final payment PDF -->
+            <div id="detailPdfWrap" style="display:none;margin-bottom:16px;">
+                <a id="detailPdfLink" href="#" target="_blank" rel="noopener" class="btn-ghost" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;padding:8px 14px;font-size:0.82rem;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    View summary PDF
+                </a>
+                <a id="detailPdfDl" href="#" class="btn-ghost" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;padding:8px 14px;font-size:0.82rem;margin-left:6px;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    Download
+                </a>
+                <a id="detailZip" href="#" class="btn-ghost" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;padding:8px 14px;font-size:0.82rem;margin-left:6px;" title="Summary PDF + every bill of this claim in one ZIP">
+                    ZIP of all bills
+                </a>
+            </div>
+            <!-- Admin remark -->
+            <div id="detailRemarkWrap" style="display:none;margin-bottom:16px;">
+                <p style="font-size:0.75rem;font-weight:600;color:#64748b;margin-bottom:4px;letter-spacing:0.04em;">ADMIN REMARK<span id="detailRemarkBy" style="font-weight:500;letter-spacing:0;text-transform:none;"></span></p>
+                <p id="detailRemark" style="font-size:0.85rem;color:#334155;background:#f8fafc;padding:10px 14px;border-radius:9px;border:1px solid #e2e8f0;"></p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Admin Action Modal -->
+<div id="actionModalWrap" onclick="if(event.target===this) closeActionModal()" style="display:none;position:fixed;inset:0;z-index:500;background:rgba(0,0,0,0.3);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:20px;">
+    <div id="actionModal" style="width:420px;max-width:100%;background:#fff;border-radius:18px;transition:transform 0.22s cubic-bezier(0.4,0,0.2,1),opacity 0.22s ease;transform:scale(0.95);opacity:0;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,0.12);">
+        <div style="padding:20px 24px 16px;border-bottom:1px solid #f1f5f9;">
+            <h2 style="font-size:1rem;font-weight:700;color:#0d3d21;">Update Claim Status</h2>
+            <p id="actionClaimTitle" style="font-size:0.78rem;color:#94a3b8;margin-top:2px;"></p>
+        </div>
+        <div style="padding:20px 24px 24px;">
+            <input type="hidden" id="actionClaimId">
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:0.75rem;font-weight:600;color:#374151;margin-bottom:6px;letter-spacing:0.04em;">STATUS</label>
+                <div style="display:flex;gap:8px;">
+                    <button type="button" class="status-option" data-status="approved" onclick="selectStatus('approved')"
+                        style="flex:1;padding:12px;border-radius:10px;border:2px solid #d1ddd1;background:#fff;cursor:pointer;font-weight:600;font-size:0.85rem;color:#16a34a;transition:all 0.15s;">
+                        ✓ Approve
+                    </button>
+                    <button type="button" class="status-option" data-status="rejected" onclick="selectStatus('rejected')"
+                        style="flex:1;padding:12px;border-radius:10px;border:2px solid #d1ddd1;background:#fff;cursor:pointer;font-weight:600;font-size:0.85rem;color:#dc2626;transition:all 0.15s;">
+                        ✕ Reject
+                    </button>
+                </div>
+            </div>
+            <div style="margin-bottom:20px;">
+                <label style="display:block;font-size:0.75rem;font-weight:600;color:#374151;margin-bottom:6px;letter-spacing:0.04em;">REMARK (OPTIONAL)</label>
+                <textarea id="actionRemark" class="form-input" maxlength="1000" rows="3" placeholder="Add a note..." style="resize:vertical;min-height:60px;"></textarea>
+            </div>
+            <button id="actionSubmitBtn" class="btn-primary" style="width:100%;padding:11px;" onclick="submitStatusUpdate()" disabled>
+                Update Status
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Revert-to-Pending Confirmation Modal -->
+<div id="revertModalWrap" onclick="if(event.target===this) closeRevertModal()" style="display:none;position:fixed;inset:0;z-index:500;background:rgba(0,0,0,0.3);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:20px;">
+    <div id="revertModal" style="width:460px;max-width:100%;background:#fff;border-radius:18px;transition:transform 0.22s cubic-bezier(0.4,0,0.2,1),opacity 0.22s ease;transform:scale(0.95);opacity:0;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,0.12);">
+        <div style="padding:20px 24px 16px;border-bottom:1px solid #f1f5f9;display:flex;align-items:center;justify-content:space-between;">
+            <div>
+                <h2 style="font-size:1rem;font-weight:700;color:#0d3d21;">Mark as Pending</h2>
+                <p id="revertClaimMeta" style="font-size:0.78rem;color:#94a3b8;margin-top:2px;"></p>
+            </div>
+            <button type="button" onclick="closeRevertModal()" style="width:32px;height:32px;border:none;background:#f1f5f9;border-radius:8px;cursor:pointer;font-size:1.1rem;color:#64748b;" onmouseover="this.style.background='#e2e8f0'" onmouseout="this.style.background='#f1f5f9'">&times;</button>
+        </div>
+        <div style="padding:20px 24px 24px;">
+            <input type="hidden" id="revertClaimId">
+            <div id="revertClaimEntry" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:0.85rem;color:#334155;line-height:1.5;"></div>
+            <div style="display:flex;align-items:flex-start;gap:9px;background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:10px;padding:11px 13px;margin-bottom:16px;font-size:0.8rem;line-height:1.45;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;margin-top:1px;"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                <span id="revertWarnText"></span>
+            </div>
+            <div style="margin-bottom:20px;">
+                <label style="display:block;font-size:0.75rem;font-weight:600;color:#374151;margin-bottom:6px;letter-spacing:0.04em;">REASON (OPTIONAL)</label>
+                <textarea id="revertRemark" class="form-input" maxlength="1000" rows="2" placeholder="Why is this claim going back to pending?" style="resize:vertical;min-height:52px;"></textarea>
+            </div>
+            <div style="display:flex;gap:10px;justify-content:flex-end;">
+                <button type="button" class="btn-ghost" onclick="closeRevertModal()" style="padding:10px 18px;">Cancel</button>
+                <button type="button" id="revertSubmitBtn" class="btn-primary" onclick="submitRevert()" style="padding:10px 20px;min-width:200px;background:linear-gradient(135deg,#f59e0b,#d97706);">↺ Confirm & Mark Pending</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% include 'reimbursement_shared.html' %}
+<script>
+// ============ DATA ============
+const allClaims = {{ claims | tojson }};
+let filteredData = [...allClaims];
+let selectedStatus = null;
+
+// ============ INIT ============
+(function init() {
+    rbFillUserFilter('userFilter', allClaims);
+    applyFilters();
+})();
+
+function exportExcel() {
+    if (!filteredData.length) return showToast('No claims to export with these filters', 'error');
+    rbExport('/reimbursement/admin/export.xlsx', filteredData.map(c => c.id));
+}
+
+function clearFilters() {
+    document.getElementById('searchInput').value = '';
+    document.getElementById('dateFrom').value = '';
+    document.getElementById('dateTo').value = '';
+    document.getElementById('statusFilter').value = 'all';
+    document.getElementById('userFilter').value = 'all';
+    applyFilters();
+}
+
+function parseDateStrings(dateStr) {
+    if (!dateStr) return null;
+    return new Date(dateStr);
+}
+
+function applyFilters() {
+    const q = document.getElementById('searchInput').value.toLowerCase();
+    const dFrom = document.getElementById('dateFrom').value;
+    const dTo = document.getElementById('dateTo').value;
+    const sFilter = document.getElementById('statusFilter').value;
+    const uFilter = document.getElementById('userFilter').value;
+
+    let fromDate = dFrom ? new Date(dFrom) : null;
+    if (fromDate) fromDate.setHours(0,0,0,0);
+    
+    let toDate = dTo ? new Date(dTo) : null;
+    if (toDate) toDate.setHours(23,59,59,999);
+
+    filteredData = allClaims.filter(c => {
+        // Status matching
+        if (sFilter !== 'all' && c.status !== sFilter) {
+            return false;
+        }
+        if (uFilter !== 'all' && c.user_email !== uFilter) return false;
+
+        // Search text matching
+        let matchText = true;
+        if (q) {
+            const searchStr = `${c.title} ${c.user_name} ${c.user_email} ${c.status} ${c.created_at}`.toLowerCase();
+            matchText = searchStr.includes(q);
+        }
+
+        // Date range matching
+        let matchDate = true;
+        if (fromDate || toDate) {
+            const cDate = parseDateStrings(c.created_at);
+            if (cDate) {
+                if (fromDate && cDate < fromDate) matchDate = false;
+                if (toDate && cDate > toDate) matchDate = false;
+            }
+        }
+
+        return matchText && matchDate;
+    });
+
+    updateStats();
+    renderClaims();
+}
+
+function updateStats() {
+    let pending = 0, approved = 0, rejected = 0, totalAmt = 0, approvedAmt = 0;
+    filteredData.forEach(c => {
+        if (c.status === 'pending') pending++;
+        else if (c.status === 'approved') { approved++; approvedAmt += c.total_amount; }
+        else if (c.status === 'rejected') rejected++;
+        totalAmt += c.total_amount;
+    });
+    document.getElementById('statApprovedAmount').textContent = rbInr(approvedAmt);
+    document.getElementById('statWaiting').textContent = allClaims.filter(c => c.status === 'pending').length;
+    document.getElementById('statTotal').textContent = filteredData.length;
+    document.getElementById('statPending').textContent = pending;
+    document.getElementById('statApproved').textContent = approved;
+    document.getElementById('statRejected').textContent = rejected;
+    document.getElementById('statAmount').textContent = '₹' + totalAmt.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+
+function statusPill(status) { return rbStatusBadge(status); }
+
+function renderClaims() {
+    const body = document.getElementById('claimsBody');
+    const empty = document.getElementById('emptyState');
+
+    if (filteredData.length === 0) {
+        body.innerHTML = '';
+        empty.style.display = 'block';
+        return;
+    }
+    empty.style.display = 'none';
+
+    body.innerHTML = filteredData.map((c, i) => `
+        <tr data-status="${c.status}">
+            <td style="color:#94a3b8;font-weight:500;">${i + 1}</td>
+            <td>
+                <div style="font-weight:600;color:#0d3d21;font-size:0.85rem;">${rbEsc(c.user_name)}</div>
+                <div style="font-size:0.72rem;color:#94a3b8;">${rbEsc(c.user_email)}</div>
+            </td>
+            <td style="font-weight:600;color:#0d3d21;">
+                ${rbEsc(c.title)}
+                ${c.items.some(i => i.comment) ? `<div style="font-size:0.7rem;color:#15803d;font-weight:500;margin-top:2px;" title="Open the details to read them">💬 user comments on ${c.items.filter(i => i.comment).length} line(s)</div>` : ''}
+            </td>
+            <td style="color:#475569;font-size:0.82rem;">${c.date_from} — ${c.date_to}</td>
+            <td style="text-align:right;font-weight:700;color:#0d3d21;">₹${c.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}</td>
+            <td style="text-align:center;">${statusPill(c.status)}</td>
+            <td style="color:#64748b;font-size:0.82rem;">${c.created_at}</td>
+            <td style="color:#64748b;font-size:0.82rem;">${actionTakenCell(c)}</td>
+            <td style="text-align:center;white-space:nowrap;">
+                ${c.pdf_filename ? rbBillChip(`/reimbursement/api/claim/${c.id}/pdf`, 'PDF', c.pdf_filename) : '<span style="color:#cbd5e1;">—</span>'}
+            </td>
+            <td style="text-align:center;white-space:nowrap;" class="oc-sticky">
+                ${c.status === 'pending' ?
+                    `<button onclick="openActionModal(${c.id}, '${c.title.replace(/'/g, "\\'")}')" class="btn-ghost" style="padding:5px 12px;font-size:0.75rem;">
+                        Review
+                    </button>` :
+                    `<button onclick="openRevertModal(${c.id})" class="btn-ghost" style="padding:5px 12px;font-size:0.75rem;color:#b45309;border-color:#fde68a;background:#fffbeb;" title="Change status from ${c.status} back to Pending">↺ Mark Pending</button>`}
+                <button onclick="openDetailModal(${c.id})" style="background:none;border:none;cursor:pointer;color:#1f7a42;padding:4px;vertical-align:middle;margin-left:4px;" title="View Details">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+                <div style="display:flex;gap:4px;justify-content:center;margin-top:4px;">
+                    <a class="rb-icon-btn" href="/reimbursement/api/claim/${c.id}/bills.zip" title="Summary PDF + all bills of this claim as one ZIP">ZIP</a>
+                    <button type="button" class="rb-icon-btn" onclick="rbOpenHistory('claim', ${c.id}, ${rbEsc(JSON.stringify(c.user_name + ' · ' + c.title))})" title="Who changed the status, and when">History</button>
+                </div>
+            </td>
+        </tr>
+    `).join('');
+}
+
+// "Action Taken" cell: date + admin who did it, plus the remark and its author.
+// Claims reviewed before admin names were tracked simply show no name.
+function actionTakenCell(c) {
+    let html = '';
+    if (c.status_updated_at) {
+        html += `<div style="white-space:nowrap;">${c.status_updated_at}</div>`;
+        if (c.action_by_name) html += `<div style="font-size:0.74rem;color:#475569;">by <b style="color:#0d3d21;">${escapeHtml(c.action_by_name)}</b></div>`;
+    } else if (c.status === 'pending' && c.action_by_name) {
+        html += `<div style="font-size:0.74rem;color:#475569;">Sent back to pending by <b style="color:#0d3d21;">${escapeHtml(c.action_by_name)}</b></div>`;
+    }
+    if (c.admin_remark) {
+        const short = c.admin_remark.length > 80 ? c.admin_remark.slice(0, 80) + '…' : c.admin_remark;
+        html += `<div style="font-size:0.74rem;color:#334155;margin-top:3px;max-width:240px;white-space:normal;" title="${escapeHtml(c.admin_remark)}">` +
+            (c.remark_by_name ? `Remark by <b>${escapeHtml(c.remark_by_name)}</b>: ` : 'Remark: ') + `${escapeHtml(short)}</div>`;
+    }
+    return html || '—';
+}
+
+function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ============ DETAIL MODAL ============
+function openDetailModal(claimId) {
+    const c = allClaims.find(x => x.id === claimId);
+    if (!c) return;
+
+    document.getElementById('detailTitle').textContent = c.title;
+    document.getElementById('detailMeta').textContent = `${c.date_from} — ${c.date_to} • ${c.user_name}`;
+    document.getElementById('detailStatusWrap').innerHTML = statusPill(c.status);
+    document.getElementById('detailTotal').textContent = '₹' + c.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2});
+
+    const actionDateWrap = document.getElementById('detailActionDateWrap');
+    if (c.status_updated_at) {
+        document.getElementById('detailActionDate').textContent = c.status_updated_at;
+        actionDateWrap.style.display = 'block';
+    } else {
+        actionDateWrap.style.display = 'none';
+    }
+
+    // Who last changed the status (blank on claims reviewed before tracking).
+    const actionByWrap = document.getElementById('detailActionByWrap');
+    if (c.action_by_name) {
+        document.getElementById('detailActionByLabel').textContent =
+            c.status_updated_at ? 'by' : 'Status last updated by';
+        document.getElementById('detailActionBy').textContent = c.action_by_name;
+        actionByWrap.title = c.action_by_email || '';
+        actionByWrap.style.display = 'block';
+    } else {
+        actionByWrap.style.display = 'none';
+    }
+
+    const itemsBody = document.getElementById('detailItemsBody');
+    itemsBody.innerHTML = c.items.map(item => `
+        <tr>
+            <td style="color:#94a3b8;">${item.sn}</td>
+            <td>${item.item_date}</td>
+            <td>
+                ${escapeHtml(item.description) || '—'}
+                ${item.comment ? `<div class="rb-remark" style="margin-top:4px;max-width:300px;"><div class="rb-remark-label" style="color:#15803d;">User comment</div>${escapeHtml(item.comment)}</div>` : ''}
+            </td>
+            <td style="white-space:nowrap;">
+                <span style="display:inline-block;padding:2px 9px;border-radius:999px;font-size:0.72rem;font-weight:700;${item.payment_type === 'online' ? 'background:#dbeafe;color:#1d4ed8;' : 'background:#f1f5f9;color:#475569;'}">${item.payment_type === 'online' ? 'Online' : 'Office'}</span>
+                ${item.payment_method ? `<div style="color:#475569;font-size:0.76rem;margin-top:3px;">${escapeHtml(item.payment_method)}</div>` : ''}
+            </td>
+            <td>
+                ${(item.bills || []).map(b => rbBillChip(`/reimbursement/api/item/${item.id}/bill/${b.position}`, `Bill ${b.position}`, b.bill_filename)).join('') || '—'}
+            </td>
+            <td style="text-align:right;font-weight:600;">₹${item.amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}</td>
+        </tr>
+    `).join('');
+
+    const pdfWrap = document.getElementById('detailPdfWrap');
+    if (c.pdf_filename) {
+        document.getElementById('detailPdfLink').href = `/reimbursement/api/claim/${c.id}/pdf`;
+        document.getElementById('detailPdfDl').href = `/reimbursement/api/claim/${c.id}/pdf?dl=1`;
+        document.getElementById('detailZip').href = `/reimbursement/api/claim/${c.id}/bills.zip`;
+        pdfWrap.style.display = 'block';
+    } else {
+        pdfWrap.style.display = 'none';
+    }
+
+    const remarkWrap = document.getElementById('detailRemarkWrap');
+    if (c.admin_remark) {
+        document.getElementById('detailRemark').textContent = c.admin_remark;
+        document.getElementById('detailRemarkBy').textContent = c.remark_by_name ? ` — by ${c.remark_by_name}` : '';
+        remarkWrap.style.display = 'block';
+    } else {
+        remarkWrap.style.display = 'none';
+    }
+
+    const wrap = document.getElementById('detailModalWrap');
+    const modal = document.getElementById('detailModal');
+    wrap.style.display = 'flex';
+    requestAnimationFrame(() => { modal.style.transform = 'scale(1)'; modal.style.opacity = '1'; });
+}
+
+function closeDetailModal() {
+    const wrap = document.getElementById('detailModalWrap');
+    const modal = document.getElementById('detailModal');
+    modal.style.transform = 'scale(0.95)';
+    modal.style.opacity = '0';
+    setTimeout(() => { wrap.style.display = 'none'; }, 220);
+}
+
+// ============ ADMIN ACTION MODAL ============
+function openActionModal(claimId, title) {
+    document.getElementById('actionClaimId').value = claimId;
+    document.getElementById('actionClaimTitle').textContent = title;
+    document.getElementById('actionRemark').value = '';
+    selectedStatus = null;
+    document.querySelectorAll('.status-option').forEach(btn => {
+        btn.style.borderColor = '#d1ddd1';
+        btn.style.background = '#fff';
+    });
+    document.getElementById('actionSubmitBtn').disabled = true;
+
+    const wrap = document.getElementById('actionModalWrap');
+    const modal = document.getElementById('actionModal');
+    wrap.style.display = 'flex';
+    requestAnimationFrame(() => { modal.style.transform = 'scale(1)'; modal.style.opacity = '1'; });
+}
+
+function closeActionModal() {
+    const wrap = document.getElementById('actionModalWrap');
+    const modal = document.getElementById('actionModal');
+    modal.style.transform = 'scale(0.95)';
+    modal.style.opacity = '0';
+    setTimeout(() => { wrap.style.display = 'none'; }, 220);
+}
+
+function selectStatus(status) {
+    selectedStatus = status;
+    document.querySelectorAll('.status-option').forEach(btn => {
+        const isSelected = btn.dataset.status === status;
+        btn.style.borderColor = isSelected ? (status === 'approved' ? '#16a34a' : '#dc2626') : '#d1ddd1';
+        btn.style.background = isSelected ? (status === 'approved' ? '#f0fdf4' : '#fef2f2') : '#fff';
+    });
+    document.getElementById('actionSubmitBtn').disabled = false;
+}
+
+async function submitStatusUpdate() {
+    if (!selectedStatus) return;
+    const claimId = document.getElementById('actionClaimId').value;
+    const remark = document.getElementById('actionRemark').value.trim();
+    const btn = document.getElementById('actionSubmitBtn');
+
+    btn.disabled = true;
+    btn.innerHTML = '<span class="loader"></span> Updating...';
+
+    try {
+        const res = await fetch(`/reimbursement/api/claim/${claimId}/status`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: selectedStatus, remark: remark })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to update');
+
+        // Update local data by reloading to get fresh timestamps from DB
+        showToast(data.message);
+        setTimeout(() => location.reload(), 1000);
+    } catch (e) {
+        showToast(e.message, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Update Status';
+    }
+}
+// ============ REVERT TO PENDING (approved / rejected -> pending) ============
+function openRevertModal(claimId) {
+    const c = allClaims.find(x => x.id === claimId);
+    if (!c) return;
+    document.getElementById('revertClaimId').value = claimId;
+    document.getElementById('revertClaimMeta').textContent = `${c.user_name} · ${c.date_from} — ${c.date_to}`;
+    document.getElementById('revertClaimEntry').innerHTML =
+        `<div style="font-weight:600;color:#0d3d21;">${c.title}</div>` +
+        `<div>₹${c.total_amount.toLocaleString('en-IN', {minimumFractionDigits: 2})} &nbsp;·&nbsp; currently ${statusPill(c.status)}</div>` +
+        (c.status_updated_at ? `<div style="color:#64748b;font-size:0.78rem;">Action taken on ${c.status_updated_at}${c.action_by_name ? ` by ${escapeHtml(c.action_by_name)}` : ''}</div>` : '');
+    document.getElementById('revertWarnText').textContent =
+        `This claim is currently ${c.status.charAt(0).toUpperCase() + c.status.slice(1)}. Changing it back to Pending lets the user edit and resubmit it, clears the action date, and replaces the admin remark with the reason below. Confirm to proceed.`;
+    document.getElementById('revertRemark').value = '';
+    const btn = document.getElementById('revertSubmitBtn');
+    btn.disabled = false; btn.textContent = '↺ Confirm & Mark Pending';
+
+    const wrap = document.getElementById('revertModalWrap');
+    const modal = document.getElementById('revertModal');
+    wrap.style.display = 'flex';
+    requestAnimationFrame(() => { modal.style.transform = 'scale(1)'; modal.style.opacity = '1'; });
+}
+
+function closeRevertModal() {
+    const wrap = document.getElementById('revertModalWrap');
+    const modal = document.getElementById('revertModal');
+    modal.style.transform = 'scale(0.95)';
+    modal.style.opacity = '0';
+    setTimeout(() => { wrap.style.display = 'none'; }, 220);
+}
+
+async function submitRevert() {
+    const claimId = document.getElementById('revertClaimId').value;
+    const remark = document.getElementById('revertRemark').value.trim();
+    const btn = document.getElementById('revertSubmitBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="loader"></span> Updating...';
+    try {
+        const res = await fetch(`/reimbursement/api/claim/${claimId}/status`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: 'pending', remark: remark })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to update');
+        showToast(data.message);
+        setTimeout(() => location.reload(), 1000);   // same refresh pattern as approve / reject
+    } catch (e) {
+        showToast(e.message, 'error');
+        btn.disabled = false;
+        btn.textContent = '↺ Confirm & Mark Pending';
+    }
+}
+</script>
+
+{% endblock %}

@@ -48,6 +48,10 @@ S3_BUCKET_REIMBURSEMENT = os.environ.get('S3_BUCKET_Reimbursement', '')
 # entry / new claim" mails instead of every user with access_reimbursement_admin.
 REIMBURSEMENT_ADMIN_EMAILS = [e.strip().lower() for e in
                               os.environ.get('REIMBURSEMENT_ADMIN_EMAILS', '').split(',') if e.strip()]
+# REIMBURSEMENT_BELL_ONLY_EMAILS: optional comma-separated admins who get the
+# in-app bell for admin events but NOT the admin e-mails. Default: empty.
+REIMBURSEMENT_BELL_ONLY_EMAILS = [e.strip().lower() for e in
+                                  os.environ.get('REIMBURSEMENT_BELL_ONLY_EMAILS', '').split(',') if e.strip()]
 # APP_BASE_URL: public address used for links inside e-mails and the Excel
 # export, e.g. https://utility.example.com - falls back to the request address.
 APP_BASE_URL = os.environ.get('APP_BASE_URL', '').strip().rstrip('/')

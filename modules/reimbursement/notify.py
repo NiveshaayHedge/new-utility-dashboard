@@ -36,6 +36,20 @@ logger = logging.getLogger(__name__)
 # Tests switch this off to send synchronously.
 SEND_IN_BACKGROUND = True
 
+# Admins who get the bell for admin events (new entry / bills added / new
+# claim) but NOT the admin e-mails. Arjun Mali asked for fewer Outlook mails,
+# so he keeps the bell only. Mails about his own claims / entries are unchanged.
+# Extra addresses can be added with REIMBURSEMENT_BELL_ONLY_EMAILS in .env.
+BELL_ONLY_ADMIN_EMAILS = {"arjun.mali@niveshaay.com"}
+
+
+def _admin_mail_recipients(admins):
+    """Admins minus the bell-only ones (compared trimmed, lower case)."""
+    skip = {e.strip().lower() for e in BELL_ONLY_ADMIN_EMAILS}
+    skip |= {e.strip().lower() for e in (getattr(config, 'REIMBURSEMENT_BELL_ONLY_EMAILS', None) or [])}
+    return [a for a in admins if a and a.strip().lower() not in skip]
+
+
 IST = timedelta(hours=5, minutes=30)
 
 
@@ -238,7 +252,8 @@ def org_card_logged(p, n_new_bills, is_new_entry):
         message = (f"{who} added {n_new_bills} bill{'s' if n_new_bills != 1 else ''} to "
                    f"\"{p.payment_for}\" ({inr(p.amount)}). Now {total_bills} bill{'s' if total_bills != 1 else ''}.")
     _add_notifications(admins, message, link_path)
-    _send_mails([(mail.send_notice, (a, subject, heading, rows, abs_link(link_path)), {}) for a in admins])
+    _send_mails([(mail.send_notice, (a, subject, heading, rows, abs_link(link_path)), {})
+                 for a in _admin_mail_recipients(admins)])
 
 
 def claim_submitted(claim):
@@ -270,7 +285,8 @@ def claim_submitted(claim):
                            f"{n_lines} line{'s' if n_lines != 1 else ''}, {n_bills} bill{'s' if n_bills != 1 else ''}.",
                            '/reimbursement/admin')
         jobs += [(mail.send_notice, (a, subject, "A reimbursement claim was submitted and is waiting for review.",
-                                     rows, abs_link('/reimbursement/admin')), {}) for a in admins]
+                                     rows, abs_link('/reimbursement/admin')), {})
+                 for a in _admin_mail_recipients(admins)]
     else:
         logger.warning("No reimbursement admin found to notify (set REIMBURSEMENT_ADMIN_EMAILS)")
     _send_mails(jobs)

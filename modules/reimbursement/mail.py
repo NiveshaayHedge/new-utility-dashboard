@@ -23,6 +23,18 @@ import config
 
 logger = logging.getLogger(__name__)
 
+# Addresses that must never receive ANY e-mail from the Reimbursement portal.
+# They still get the in-app bell. Arjun Mali asked for no reimbursement mails.
+NO_MAIL_EMAILS = {"arjun.mali@niveshaay.com"}
+
+
+def _is_blocked(to_email):
+    e = (to_email or "").strip().lower()
+    extra = {x.strip().lower() for x in
+             (getattr(config, 'REIMBURSEMENT_BELL_ONLY_EMAILS', None) or [])}
+    return e in NO_MAIL_EMAILS or e in extra
+
+
 _STATUS_TEXT = {
     'pending': 'Pending',
     'approved': 'Approved',
@@ -40,6 +52,9 @@ def _as_bool(v, default=True):
 
 def _send(to_email, subject, text_body, html_body):
     """Send one mail. Returns True on success, False (and logs) on any failure."""
+    if _is_blocked(to_email):
+        logger.info("Reimbursement mail skipped for blocked address")
+        return True     # same as a successful send, so callers see no error
     if not to_email:
         logger.error("Reimbursement mail skipped: no recipient")
         return False
